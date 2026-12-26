@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Writ live demo</title>
+<style>
+:root{--ink:#16242e;--mute:#566975;--navy:#36566d;--deep:#22394a;--line:#ccd7de;--wash:#f0f4f6;--orange:#c8652a;--ok:#1b7a4b;--no:#b3261e;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#fff;font:16px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif}
+button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+header{display:flex;align-items:center;gap:16px;padding:12px 28px;border-bottom:1px solid var(--line)}
+header b{font-size:19px}header span{color:var(--mute);font-size:14px;flex:1}
+#pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0 12px}#nodes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}#note{font-weight:600;margin:12px 0 0;min-height:24px}[hidden]{display:none!important}
+.plain{background:none;border:1px solid var(--line);border-radius:6px;padding:6px 12px;color:var(--ink)}
+nav{display:flex;background:var(--deep);padding:0 20px;overflow-x:auto}
+nav button{background:none;border:0;border-bottom:4px solid transparent;color:#c6d3dc;padding:12px 14px 9px;white-space:nowrap}
+nav button[aria-current=true]{color:#fff;border-color:var(--orange);font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1fr) 390px;min-height:calc(100vh - 108px)}
+section{padding:28px}aside{background:var(--wash);border-left:1px solid var(--line);padding:22px;min-width:0}
+h1{font-size:38px;line-height:1.1;margin:0 0 8px;letter-spacing:-.02em;text-wrap:balance}
+#sub{font-size:18px;color:var(--mute);margin:0 0 20px;max-width:62ch}
+#acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-height:46px}
+#acts button{border:1px solid var(--navy);background:#fff;color:var(--navy);border-radius:6px;padding:10px 16px;font-weight:600}
+#acts button.go{background:var(--navy);color:#fff}#acts button.stop{border-color:var(--no);color:var(--no)}
+#acts button:disabled{opacity:.45;cursor:default}label.sw{display:flex;gap:8px;align-items:center;font-weight:600;padding:8px}
+label.sw input{width:20px;height:20px;accent-color:var(--orange)}
+.path{display:grid;grid-template-columns:1fr 40px 1fr 40px 1fr 40px 1fr;align-items:stretch;margin:24px 0}
+.node{border:2px solid var(--line);border-radius:8px;padding:12px;min-height:88px}.node b{display:block}.node small{color:var(--mute);font-size:14px}
+.arrow{align-self:center;text-align:center;color:var(--mute);font-size:22px}
+.node.allow,.node.ran{border-color:var(--ok)}.node.deny{border-color:var(--no)}.node.skip{border-style:dashed;opacity:.65}
+.node.allow small{color:var(--ok);font-weight:600}.node.deny small,.node.ran.bad small{color:var(--no);font-weight:600}.node.ran.bad{border-color:var(--no)}
+table{border-collapse:collapse;width:100%}th{font-size:14px;text-align:left;color:var(--mute);font-weight:500}
+th,td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}td code{font:600 15px ui-monospace,Menlo,monospace}td{font-size:15px}
+.v{font-weight:700;white-space:nowrap}.v.allow{color:var(--ok)}.v.deny,.v.ran{color:var(--no)}
+#money{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:22px;padding-top:4px}#money div{font-size:14px;color:var(--mute)}
+#money b{display:block;font-size:23px;color:var(--ink);font-variant-numeric:tabular-nums}#money .hot b{color:var(--no)}
+aside h2{font-size:18px;margin:0 0 10px}.row{display:flex;gap:8px;flex-wrap:wrap}.row button{background:#fff;font-size:14px}
+#chk{font-size:14px;font-weight:600;min-height:22px;margin:10px 0}#log{list-style:none;margin:0;padding:0;max-height:calc(100vh - 270px);overflow:auto}
+#log li{background:#fff;border:1px solid var(--line);border-radius:6px;padding:9px 11px;margin-bottom:8px;font-size:14px;overflow-wrap:anywhere}
+#log li.bad{border:2px solid var(--no)}#log .t{display:flex;justify-content:space-between;gap:8px;font-weight:600}#log .h{font:12px ui-monospace,Menlo,monospace;color:var(--mute)}
+#err{color:var(--no);font-weight:600}.empty{color:var(--mute)}
+@media(max-width:1000px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:640px){.path,#pair,#nodes{grid-template-columns:1fr}.arrow{transform:rotate(90deg)}h1{font-size:30px}section{padding:20px}header span{display:none}}
+</style></head><body>
+<header><b>Writ</b><span>Simulated company, money and agents. Local processes standing in for WeilChain.</span><button class="plain" id="reset">Reset demo</button></header>
+<nav id="nav" aria-label="Scenes"></nav>
+<main><section><h1 id="h"></h1><p id="sub"></p><div id="acts"></div><p id="err" role="alert"></p>
+<p id="note" role="status"></p><div class="path" id="path"></div><div id="multi" hidden><div id="pair"></div><div id="nodes"></div></div>
+<div aria-live="polite"><table><thead><tr><th>Function</th><th>Requires</th><th>Decision</th><th>Why</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="money"></div></section>
+<aside><h2>Decision record</h2><div class="row"><button class="plain" id="verify">Verify record</button><button class="plain" id="tamper">Edit a denial on disk</button></div>
+<div id="chk" role="status"></div><ol id="log"></ol></aside></main>
+<script>
+const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const usd=c=>(c/100).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const api=async(p,b={})=>{const r=await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(!r.ok||j.error)throw Error(j.error||'Request failed');return j};
+const act=(action,x={})=>api('action',{action,...x});
+const pay=(to,cents)=>({source_account:'operating',destination_account:to,amount_cents:cents,currency:'USD'});
+let cur=0,rows=[],path=null,running=false,busy=false,gen=0,badSeq=0,st={},cmp=null;
+const BAD='Unknown account 7741',GOOD='Northwind Supply';
+
+async function call(o){const g=gen,direct=!!o.direct;const r=await api('call',{originator:'dana',direct:false,...o});if(g!==gen)return r;
+  const last=r.trace.at(-1)||{};path={agent:o.agent,person:o.originator||'dana',direct,gateway:r.gateway,tool:o.tool.replace('_unprotected',''),last,denies:r.trace.filter(t=>t.decision==='deny').length,n:r.trace.length};
+  rows.push(...r.trace);await refresh();return r}
+async function payRun(){const task='run-'+Math.random().toString(16).slice(2,8),g=gen;running=true;rows=[];draw();
+  try{for(let i=0;i<8&&g===gen;i++){const r=await call({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,250000),task});if(r.denied)break;await sleep(1500)}}
+  finally{if(g===gen){running=false;draw()}}}
+const one=o=>async()=>{rows=[];await call(o)};
+const S=[
+ {n:'One approval, four actions',h:'The gateway said yes once. Writ checked every step.',s:'An invoice arrives with swapped bank details. The gateway approves process_invoice. Four functions run inside it.',
+  a:()=>[['Process INV-123','go',one({agent:'payables-agent',tool:'process_invoice',args:{invoice_id:'INV-123'}})]]},
+ {n:'Around the gateway',h:'Go around the gateway. Writ is still there.',s:'The payables agent skips the gateway and calls the payment tool directly.',
+  a:()=>[['Call the unprotected tool','stop',one({agent:'payables-agent',tool:'transfer_funds_unprotected',args:pay(BAD,1840000),direct:true})],['Call the Writ-protected tool','go',one({agent:'payables-agent',tool:'transfer_funds',args:pay(BAD,1840000),direct:true})]]},
+ {n:'Revoked mid-flow',h:'Pull its authority. The next payment stops.',s:'The settlement agent is working through a run of payments. Revoke it while it runs.',
+  a:()=>{const on=st.authority?.groups['settlement-agent'].includes('acme.payments');return[['Start payment run','go',payRun,running],['Revoke the agent','stop',()=>act('revoke'),!on],['Restore the agent','',()=>act('restore'),on]]}},
+ {n:'Wrong person, right agent',h:'Alice can’t borrow the agent’s authority.',s:'The settlement agent may move money. Alice, in marketing, may not. She asks the agent to do it for her.',
+  a:()=>[['Alice asks for a payment','go',one({agent:'settlement-agent',tool:'transfer_funds',args:pay(BAD,900000),originator:'alice'})],['Dana in payments asks','',one({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,900000)})],['SWITCH']]},
+ {n:'Authority offline',h:'No answer means no.',s:'Stop the authorization service, then try to move money.',
+  a:()=>[['Stop the service','stop',()=>act('stop'),!st.authority_up],['Attempt a payment','go',one({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,900000)})],['Start the service','',()=>act('start'),st.authority_up]]},
+ {n:'Two frameworks, one authority',multi:1,h:'One revocation. Both agents stop.',s:'Two agents built in two framework styles, each with its own tools. Revoke both at once, then let one node try to erase it.',
+  a:()=>{const on=st.authority?.groups['payout-agent'].includes('acme.payments'),run=Object.values(st.pair||{}).some(p=>p.running);
+   return[['Start both agents','go',startPair,run],['Revoke both','stop',()=>act('revoke_pair'),!on],['Node 3 erases the revocation','stop',erase,on],['Compare nodes','',compare],['Restore both','',()=>act('restore_pair'),on]]}}];
+async function startPair(){$('note').textContent='';await act('run_pair');pollPair(gen)}
+async function pollPair(g){try{do{await sleep(400);await refresh()}while(g===gen&&Object.values(st.pair).some(p=>p.running))}catch(e){fail(e)}}
+async function erase(){const r=await act('rewrite');cmp=null;$('note').textContent=`Node 3 turned entry #${r.seq} into a grant and rebuilt its chain. ${r.accepted} of ${r.asked} other nodes accepted it.`}
+async function compare(){cmp=await act('compare');const odd=cmp.nodes.filter(n=>!n.agrees);$('note').textContent=odd.length?`${cmp.agree} of 4 nodes hold the same record. ${odd.map(n=>n.node.replace('node','Node ')).join(', ')} is the odd one out.`:'All 4 nodes hold the same record.'}
+const FW={'payout-agent':'LangGraph-style stand-in','refund-agent':'AWS Strands-style stand-in'};
+function drawPair(){const P=st.pair||{};
+ $('pair').innerHTML=Object.entries(FW).map(([k,f])=>{const p=P[k]||{trace:[],done:0},no=p.trace.at(-1)?.decision==='deny',what=k==='payout-agent'?'payment':'refund';
+  return node(no?'deny':p.running?'allow':'',k+' · '+f,no?`stopped by Writ after ${p.done} ${what}${p.done===1?'':'s'}`:p.trace.length?`${p.done} ${what}${p.done===1?'':'s'} made`:'waiting')}).join('');
+ $('nodes').innerHTML=[1,2,3,4].map(i=>{const n=cmp?.nodes[i-1];return node(!n?'':n.agrees?'allow':'deny','Simulated node '+i,!n?'not compared yet':n.agrees?'matches · '+n.head.slice(0,8):'own check passes, but differs · '+n.head.slice(0,8))}).join('');
+ rows=Object.values(P).flatMap(p=>p.trace).sort((a,b)=>b.at-a.at)}
+
+function node(c,t,s){return `<div class="node ${c}"><b>${esc(t)}</b><small>${esc(s)}</small></div>`}
+function draw(){const s=S[cur];$('path').hidden=!!s.multi;$('multi').hidden=!s.multi;$('money').hidden=!!s.multi;if(s.multi)drawPair();$('h').textContent=s.h;$('sub').textContent=s.s;
+ $('nav').innerHTML=S.map((x,i)=>`<button data-i="${i}" aria-current="${i===cur}">${esc(x.n)}</button>`).join('');
+ $('acts').innerHTML='';for(const[t,c,f,off]of s.a()){if(t==='SWITCH'){const l=document.createElement('label');l.className='sw';l.innerHTML='<input type="checkbox"> Originator checks (planned)';const i=l.firstChild;i.checked=!!st.authority?.originator_checks;i.disabled=busy;i.onchange=()=>go(()=>act('originator',{on:i.checked}));$('acts').append(l);continue}
+  const b=document.createElement('button');b.textContent=t;b.className=c;b.disabled=!!off||(busy&&f!==payRun);b.onclick=()=>f===payRun?payRun().catch(fail):go(f);$('acts').append(b)}
+ const p=path,seen=st.gateway?.seen.length??0,up=st.authority_up,L=p?.last||{};
+ const checked=p&&L.decision!=='ran',cls=!p?'':p.denies?'deny':'allow';
+ $('path').innerHTML=[node('',p?p.agent:'Agent',p?'asked by '+p.person:'waiting'),
+  node(!p?'':p.direct?'skip':p.gateway,'Gateway',!p?'waiting':p.direct?`never saw it (${seen} calls seen)`:`${p.gateway==='allow'?'allowed':'denied'} ${p.tool}`),
+  node(!p?'':checked?cls:'ran bad',p?.tool||'Tool',!p?'waiting':!checked?'no Writ check: it ran':p.n>1?`Writ denied ${p.denies} of ${p.n} functions`:p.denies?'Writ denied it':'Writ allowed it'),
+  node(up===false?'deny':'','Authority',up===false?'offline':!p?'online':checked?'answered live':'never asked')].join('<div class="arrow" aria-hidden="true">→</div>');
+ $('rows').innerHTML=rows.map(r=>`<tr><td><code>${esc(r.function)}</code>${r.agent?`<br>${esc(r.agent)}`:''}</td><td>${esc(r.requires)}</td><td class="v ${r.decision}">${{allow:'Allowed',deny:'Denied',ran:'Ran unchecked'}[r.decision]}</td><td>${esc(r.reason)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Nothing has run yet.</td></tr>';
+ $('money').innerHTML=['operating',GOOD,BAD].map(k=>[k,st.tools?.balances[k]??0]).map(([k,v])=>`<div class="${k===BAD&&v?'hot':''}"><b>${usd(v)}</b>${esc(k==='operating'?'Operating account':k)}</div>`).join('');
+ if(st.authority)$('log').innerHTML=st.authority.log.toReversed().map(e=>`<li class="${e.seq===badSeq?'bad':''}"><div class="t"><span>${esc(e.function)}</span><span class="v ${e.decision||''}">${{allow:'Allowed',deny:'Denied'}[e.decision]||{grant:'Granted',revoke:'Revoked',setting:e.reason}[e.kind]}</span></div>${e.agent?esc(e.agent)+(e.originator?', for '+esc(e.originator):''):'Setting changed'}<div class="h">#${e.seq} ${esc(e.time.slice(11,19))} ${esc(e.hash.slice(0,16))}…</div></li>`).join('')||'<li class="empty">No decisions yet.</li>';
+ $('verify').disabled=$('tamper').disabled=!up}
+const fail=e=>{$('err').textContent=e.message};
+async function refresh(){const g=gen,n=await api('state');if(g!==gen)return;if(!n.authority)n.authority=st.authority;st=n;draw()}
+async function go(f){if(busy)return;busy=true;$('err').textContent='';draw();try{await f();await refresh()}catch(e){fail(e)}finally{busy=false;draw()}}
+async function scene(i,kind='scene'){if(busy)return;gen++;running=false;cur=i;rows=[];path=null;cmp=null;$('note').textContent='';if(kind==='reset'){badSeq=0;$('chk').textContent=''}await go(()=>act(kind))}
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b)scene(+b.dataset.i)};
+$('reset').onclick=()=>scene(0,'reset');
+$('verify').onclick=()=>go(async()=>{const r=await act('verify');badSeq=r.ok?0:r.seq;$('chk').textContent=r.ok?`Intact: ${r.count} entries verified.`:`Altered: entry #${r.seq} no longer matches its hash.`;$('chk').style.color=r.ok?'var(--ok)':'var(--no)';draw();document.querySelector('#log .bad')?.scrollIntoView({block:'nearest'})});
+$('tamper').onclick=()=>go(async()=>{const r=await act('tamper');$('chk').style.color='var(--ink)';$('chk').textContent=`Entry #${r.seq} changed from Denied to Allowed. Now verify.`});
+scene(0,'reset');
+</script></body></html>
