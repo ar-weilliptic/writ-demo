@@ -1,9 +1,9 @@
-"""End-to-end tests against the real running processes: python3 test_demo.py"""
-import os, signal, subprocess, sys, time, unittest, urllib.request
+"""End-to-end tests against the real running processes: .venv-weil/bin/python test_demo.py"""
+import os, signal, socket, subprocess, sys, time, unittest, urllib.request
 from common import post
-from groups import satisfies
 
-PORT = 8799
+with socket.create_server(("127.0.0.1", 0)) as _s:
+    PORT = _s.getsockname()[1]
 BASE = f"http://127.0.0.1:{PORT}/api/"
 BAD, GOOD = "Unknown account 7741", "Northwind Supply"
 
@@ -12,6 +12,7 @@ def act(action, **k): return post(BASE + "action", {"action": action, **k}, time
 def state(): return post(BASE + "state", {}, timeout=15)
 def call(agent, tool, args, direct=False, originator="dana"):
     return post(BASE + "call", dict(agent=agent, tool=tool, args=args, direct=direct, originator=originator), timeout=15)
+def tools_url(): return state()["tools_url"]
 def pay(to=GOOD, cents=900_000):
     return dict(source_account="operating", destination_account=to, amount_cents=cents, currency="USD")
 
@@ -58,13 +59,13 @@ class Demo(unittest.TestCase):
     def test_originator(self):
         self.assertIn("result", call("settlement-agent", "transfer_funds", pay(), originator="alice"))
         act("originator", on=True)
-        self.assertIn("alice", call("settlement-agent", "transfer_funds", pay(), originator="alice")["denied"])
+        self.assertIn("originator does not", call("settlement-agent", "transfer_funds", pay(), originator="alice")["denied"])
         self.assertIn("result", call("settlement-agent", "transfer_funds", pay()))
 
     def test_fails_closed_then_recovers(self):
         act("stop")
         r = call("settlement-agent", "transfer_funds", pay())
-        self.assertIn("failing closed", r["denied"])
+        self.assertIn("SDK failed closed", r["denied"])
         self.assertEqual((state()["tools"]["executed"], self.moved()), ([], 0))
         act("start")
         self.assertEqual(call("settlement-agent", "transfer_funds", pay())["result"], "paid")
@@ -114,12 +115,21 @@ class Demo(unittest.TestCase):
         self.assertEqual([a["done"] for a in p.values()], [0, 0])
         self.assertEqual(act("compare")["agree"], 3)
 
-    def test_group_expressions(self):
-        g = {"a.x"}
-        for e, want in (("a.x", 1), ("!a.x", 0), ("b | a.x & !c", 1), ("(b | a.x) & c", 0), ("!b & a.x", 1)):
-            self.assertEqual(satisfies(e, g), bool(want), e)
-        for e in ("", "a &", "(a", "a b", "a $ b"):
-            with self.assertRaises(ValueError): satisfies(e, g)
+    def test_changed_call_is_rejected(self):
+        env = post(BASE + "call", dict(agent="settlement-agent", tool="transfer_funds", args=pay(), direct=True,
+                                       originator="dana", sign_only=True), timeout=15)
+        self.assertIn("auth", env)
+        env["call"]["args"]["destination_account"] = BAD
+        # talk to the tool server directly, as an attacker holding a captured request would
+        self.assertIn("signature", post(tools_url() + "/call", env, timeout=15)["denied"])
+        self.assertEqual(self.moved(), 0)
+
+    def test_checks_go_through_the_published_sdk(self):
+        import inspect, weil_ai
+        call("settlement-agent", "transfer_funds", pay())
+        e = state()["authority"]["log"][-1]
+        self.assertRegex(e["payload"], r"^[0-9a-f]{72} passed @secured check for payments\.acme & !contractors\.acme$")
+        self.assertIn("@secured check for", inspect.getsource(weil_ai.mcp))
 
 
 unittest.main(verbosity=2)

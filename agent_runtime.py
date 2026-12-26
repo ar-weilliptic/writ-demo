@@ -1,8 +1,10 @@
-"""What both agent processes share: their own signing key, a tool client and start/stop. No LLM."""
+"""What both agent processes share: their own Weilliptic identity, a tool client and start/stop. No LLM."""
 import os, sys, threading, time
-from common import post, serve, sign
+from common import post, serve
+from identity import Identity
 
-NAME, PORT, TOOLS_URL, KEY = sys.argv[1], int(sys.argv[2]), sys.argv[3], os.environ["AGENT_KEY"]
+NAME, PORT, TOOLS_URL = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+ME = Identity(os.environ["WEIL_AGENT_IDENTITY"], os.environ["WEIL_AGENT_SECRET_KEY"], os.environ["SENTINEL_HOST"])
 PACE = float(os.environ.get("AGENT_PACE", "1.5"))
 LOCK = threading.Lock()
 run = {"id": 0, "running": False, "trace": [], "done": 0}
@@ -11,7 +13,7 @@ run = {"id": 0, "running": False, "trace": [], "done": 0}
 def use_tool(job, tool, args):
     """Returns True if the tool ran. The tool server, not this process, makes the check."""
     call = {"tool": tool, "args": args, **job["delegation"]}
-    r = post(TOOLS_URL + "/call", {"agent": NAME, "call": call, "sig": sign(KEY, call)}, timeout=10)
+    r = post(TOOLS_URL + "/call", {"agent": NAME, "call": call, "auth": ME.sign(call)}, timeout=30)
     with LOCK:
         if run["id"] == job["id"]:
             run["trace"] += [{**t, "agent": NAME, "at": time.time()} for t in r["trace"]]

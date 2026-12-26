@@ -1,14 +1,10 @@
-"""Small HTTP + signing helpers shared by every process. Standard library only."""
-import hashlib, hmac, json, urllib.error, urllib.request
+"""Small HTTP and hash-chain helpers shared by every process."""
+import hashlib, json, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 def canon(obj) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
-
-
-def sign(key: str, obj) -> str:
-    return hmac.new(bytes.fromhex(key), canon(obj), hashlib.sha256).hexdigest()
 
 
 def digest(entry) -> str:
@@ -33,8 +29,8 @@ def post(url: str, body: dict, timeout: float = 2.0, headers: dict | None = None
         raise RuntimeError(f"HTTP {e.code}: {e.read().decode(errors='replace')}") from None
 
 
-def serve(port: int, routes: dict, page: bytes | None = None):
-    """routes: {path: fn(body, headers) -> dict}. Binds to loopback only."""
+def serve(port: int, routes: dict, page: bytes | None = None, raw: dict | None = None):
+    """routes: {path: fn(body, headers) -> dict}; raw routes get undecoded bytes. Binds to loopback only."""
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code, data, ctype="application/json"):
@@ -51,14 +47,16 @@ def serve(port: int, routes: dict, page: bytes | None = None):
             self._send(404, b"{}")
 
         def do_POST(self):
-            fn = routes.get(self.path)
+            is_raw = self.path in (raw or {})
+            fn = raw[self.path] if is_raw else routes.get(self.path)
             if not fn:
                 return self._send(404, b"{}")
-            if self.headers.get("Content-Type") != "application/json":
+            if not is_raw and self.headers.get("Content-Type") != "application/json":
                 return self._send(415, b"{}")
             try:
                 n = int(self.headers.get("Content-Length") or 0)
-                self._send(200, canon(fn(json.loads(self.rfile.read(n) or b"{}"), self.headers)))
+                data = self.rfile.read(n)
+                self._send(200, canon(fn(data if is_raw else json.loads(data or b"{}"), self.headers)))
             except PermissionError as e:
                 self._send(403, canon({"error": str(e)}))
             except Exception as e:  # a demo should show its errors, not swallow them

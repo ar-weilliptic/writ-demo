@@ -1,15 +1,26 @@
 # Writ live demo
 
-Internal. Needs Python 3.10 or later and nothing else.
+Internal. Every group check goes through Weilliptic's published Python SDK (`weil-ai` 0.1.2). The network behind it is
+a local stub until you supply real agent identities. The first version, with no Weilliptic code, is on `main`.
 
-**Not integrated with Weilliptic.** No Weilliptic code, SDK or network is used. `writ.py`, `authority.py` and `node.py`
-are local stand-ins written for this demo.
+## Set up and run
+
+Use Python 3.13. On 3.15, the SDK's `coincurve` dependency does not build.
 
 ```bash
-python3 run.py
+python3.13 -m venv .venv-weil && .venv-weil/bin/pip install -r requirements.txt
 ```
 
-It opens http://127.0.0.1:8765. Ctrl-C stops everything. `python3 test_demo.py` runs the end-to-end tests.
+```bash
+.venv-weil/bin/python run.py
+```
+
+It opens http://127.0.0.1:8765. Ctrl-C stops everything. `.venv-weil/bin/python test_demo.py` runs the tests.
+
+## Check real agents
+
+`live_check.py` sends two real identities through the same tool server and prints ALLOWED or DENIED. No money moves,
+but the SDK publishes each verdict to your organization's real record. The environment variables are listed at the top of the file.
 
 ## Presenter script (about 8 minutes)
 
@@ -25,30 +36,34 @@ It opens http://127.0.0.1:8765. Ctrl-C stops everything. `python3 test_demo.py` 
 
 ## What is real and what is simulated
 
-Real: the gateway, tool server and authority are separate processes. Direct calls really skip the gateway.
-Stopping the service kills its process. The decorators run before the function body. Edits really change the stored file.
+| Part | Status |
+|---|---|
+| Loading an agent identity, remote signing, verifying signatures | Real SDK |
+| `@secured_user` group rules, live lookup on every call, failing closed, publishing the verdict | Real SDK |
+| `@secured_policy` (payment cap) | Ours. The SDK has no such decorator |
+| Originator checks | Ours, built by running the real group check a second time for the person |
+| Sentinel, identity and publisher applets | `sentinel_stub.py`. Wire format read from the SDK source, never compared with a real Sentinel |
+| WeilChain nodes | `node.py`. A simple 3-of-4 vote on one laptop, led by the stub |
+| Company, money, agents | Simulated. No LLM. LangGraph and AWS Strands are not installed; the agents copy their styles |
 
-Simulated: the company, the money, the agents (no LLM is involved) and the authority. `authority.py` stands in for
-the IdentityToken and policy applets, and four copies of `node.py` stand in for WeilChain nodes. The gateway is also ours, not AgentCore. Identities use HMAC keys, not Autos.
+In "Authority offline", the payment is signed just before the service stops. Sentinel signs for agents, so an agent
+cannot sign anything new during an outage.
 
-In the two-framework scene, the two agents, their two tool servers and the four nodes are separate processes.
-Each agent holds only its own key. Every record entry needs votes from 3 of the 4 nodes. Node 3's file really is
-rewritten with valid hashes, and the other nodes really do refuse it. But LangGraph and AWS Strands are not
-installed: the agents copy their styles. The vote is a simple majority on one laptop, led by `authority.py`, which
-also evaluates every verdict alone. It is not WeilChain's consensus.
+## SDK 0.1.2 behavior to know before presenting
+
+Each was reproduced by running the SDK against a local stub.
+
+- **A call can be allowed with no record.** Publishing the verdict is best effort; if it fails, the call still runs.
+- **The record is thin.** It holds the wallet, the verdict and the rule, not the function, arguments, originator or task.
+- **Organization-wide access skips `!` rules.** An agent with org-level access passes `payments.acme & !contractors.acme` even if it is a contractor.
+- **A hung Sentinel blocks for about 2 minutes** before the call is refused. A stopped one is refused at once.
+- **A signed request can be replayed** for up to 5 minutes. The paper lists replay protection as Planned.
+- **Groups are `payments.acme`.** The paper's `acme.payments` means group "acme" in organization "payments".
 
 ## Do not claim from this demo
 
-- That it proves WeilChain's tamper resistance, or that the nodes have independent operators. It shows the intended behavior.
+- That it runs on WeilChain, or that the nodes have independent operators.
 - That it is a tested LangGraph or Strands integration.
-- That one command revokes several agents at once. The demo assumes it; the public CLI docs show `revoke_agent_identity` for one identity at a time.
-- That originator checks ship today. The paper lists them as Planned, and the switch says so.
-- That every decision is recorded. When the authority is offline the denial is shown on screen but never reaches the record.
-- Replay protection. A captured signed call can be replayed here; the paper lists protection as Planned.
+- That one command revokes several agents. The public CLI docs show `revoke_agent_identity` for one identity at a time.
+- That originator checks or `@secured_policy` ship today.
 - That undecorated functions are safe. Scene 2 shows the opposite.
-
-## Moving it to the real stack
-
-Replace the `post(... "/check" ...)` call in `writ.py` with the Writ SDK and keep the fail-closed `except`.
-Replace the admin calls in `run.py` with real grants and revocations. Replace `node.py` with a WeilChain endpoint,
-and the two agent scripts with real LangGraph and Strands agents. The tools, gateway and screen can stay.

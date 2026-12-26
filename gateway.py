@@ -15,7 +15,7 @@ def call(env, _):
     seen.append({"agent": env["agent"], "tool": c["tool"], "decision": "allow" if ok else "deny"})
     if not ok:
         return {"gateway": "deny", "trace": []}
-    return {"gateway": "allow", **post(TOOLS_URL + "/call", env, timeout=10)}
+    return {"gateway": "allow", **post(TOOLS_URL + "/call", env, timeout=30)}
 
 
 serve(PORT, {"/call": call, "/state": lambda *_: {"seen": seen}, "/reset": lambda *_: (seen.clear(), {"ok": True})[1]})

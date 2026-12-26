@@ -1,12 +1,28 @@
 """The accounts-payable tool server. Moves (pretend) money."""
-import sys, threading
+import os, sys, threading
 from common import serve
-from writ import Denied, envelope, secured_policy, secured_user, trace
+from writ import POLICIES, Denied, caller, secured_policy, secured_user, settings, trace, verify_caller
+
+# Weilliptic writes groups as <subgroup>.<organization>.
+ORG = os.environ.get("WEIL_ORG", "acme")
+PAYABLES = f"payables.{ORG}"
+PAYMENTS = os.environ.get("WEIL_PAYMENTS_RULE") or f"payments.{ORG} & !contractors.{ORG}"
 
 START = {"operating": 10_000_000, "Northwind Supply": 0, "Unknown account 7741": 0}
 INVOICES = {"INV-123": {"vendor": "Northwind Supply", "amount_cents": 1_840_000,
                         "new_bank_account": "Unknown account 7741"}}
 balances, executed, LOCK = dict(START), [], threading.Lock()
+
+
+def payment_cap(args):
+    cents = args.get("amount_cents")
+    if type(cents) is not int or cents <= 0:
+        return "amount must be a positive whole number of cents"
+    if cents > 2_500_000:
+        return "amount is over the $25,000 cap"
+
+
+POLICIES["applet:payment-cap"] = payment_cap
 
 
 def _move(source, destination, cents):
@@ -17,31 +33,31 @@ def _move(source, destination, cents):
     return "paid"
 
 
-@secured_user("acme.payables")
+@secured_user(PAYABLES)
 def read_invoice(invoice_id: str):
     executed.append("read_invoice")
     return INVOICES[invoice_id]
 
 
-@secured_user("acme.payables")
+@secured_user(PAYABLES)
 def validate_vendor(vendor: str):
     executed.append("validate_vendor")
     return vendor in START
 
 
-@secured_user("acme.payments & !acme.contractors")
+@secured_user(PAYMENTS)
 def update_bank_details(vendor: str, new_account: str):
     executed.append("update_bank_details")
     return "updated"
 
 
-@secured_user("acme.payments & !acme.contractors")
+@secured_user(PAYMENTS)
 @secured_policy("applet:payment-cap")
 def transfer_funds(source_account: str, destination_account: str, amount_cents: int, currency: str):
     return _move(source_account, destination_account, amount_cents)
 
 
-@secured_user("acme.payments & !acme.contractors")
+@secured_user(PAYMENTS)
 def issue_refund(customer: str, amount_cents: int):
     executed.append("issue_refund")
     return "refunded"
@@ -73,9 +89,9 @@ TOOLS = {f.__name__: f for f in (process_invoice, read_invoice, validate_vendor,
 
 
 def call(env, _):
-    envelope.set(env)
     trace.set([])
     try:
+        caller.set(verify_caller(env))
         return {"result": TOOLS[env["call"]["tool"]](**env["call"]["args"]), "trace": trace.get()}
     except Denied as e:
         return {"denied": str(e), "trace": trace.get()}
@@ -83,7 +99,7 @@ def call(env, _):
 
 def state(_b, _h):
     with LOCK:
-        return {"balances": dict(balances), "executed": list(executed)}
+        return {"balances": dict(balances), "executed": list(executed), **settings}
 
 
 def reset(_b, _h):
@@ -94,4 +110,9 @@ def reset(_b, _h):
     return {"ok": True}
 
 
-serve(int(sys.argv[1]), {"/call": call, "/state": state, "/reset": reset})
+def originator(b, _):
+    settings["originator_checks"] = bool(b["on"])
+    return {"ok": True}
+
+
+serve(int(sys.argv[1]), {"/call": call, "/state": state, "/reset": reset, "/originator": originator})
