@@ -18,8 +18,9 @@ AGENTS = live_settings()
 PAIR = {"payout-agent": ("agent_langchain.py", "tools", AGENTS["A"]), "refund-agent": ("agent_adk.py", "tools2", AGENTS["B"])}
 BASE = {**{k: v for k, v in os.environ.items() if not k.startswith("WEIL_AGENT_")}, "PYTHONDONTWRITEBYTECODE": "1", "LANGSMITH_TRACING": "false"}
 BASE.setdefault("AGENT_PACE", "3")    # slow enough to go and revoke
-BASE.setdefault("AGENT_STEPS", "100")
+BASE.setdefault("AGENT_STEPS", "200")  # once a removal is marked, calls are at most 1 second apart
 procs, URL = {}, {}
+MARKS = {}  # agent -> when the presenter clicked to say it was removed
 LOG = tempfile.NamedTemporaryFile("a", prefix="writ-live-", suffix=".log")  # tracebacks from expected refusals
 
 
@@ -47,9 +48,16 @@ def shutdown():
 
 def action(b, _):
     if b["action"] == "run_pair":
+        MARKS.clear()
         task = "task-" + uuid.uuid4().hex[:6]
         for n in PAIR:
             post(URL[n] + "/run", {"delegation": {"task": task}})
+    elif b["action"] == "mark":
+        now = time.time()
+        for n in b["agents"]:
+            if n in PAIR and n not in MARKS:
+                MARKS[n] = now
+                post(URL[n] + "/mark", {})
     elif b["action"] in ("stop_pair", "reset"):
         for n in PAIR:
             post(URL[n] + ("/stop" if b["action"] == "stop_pair" else "/reset"), {})
@@ -58,9 +66,18 @@ def action(b, _):
     return {"ok": True}
 
 
+def timer(name, agent):
+    """Seconds from the click to the last allowed call and to the refusal. The console's own save time is not visible here."""
+    if name not in MARKS:
+        return None
+    at = {t["decision"]: t["at"] - MARKS[name] for t in agent["trace"]}  # the latest of each
+    return {"refused": at.get("deny"), "last_allowed": at.get("allow"), "waiting": time.time() - MARKS[name]}
+
+
 def state(_b, _h):
+    pair = {n: post(URL[n] + "/state", {}) for n in PAIR}
     return {"host": os.environ["SENTINEL_HOST"], "rule": os.environ["WEIL_PAYMENTS_RULE"],
-            "pair": {n: post(URL[n] + "/state", {}) for n in PAIR}}
+            "pair": {n: {**a, "timer": timer(n, a)} for n, a in pair.items()}}
 
 
 atexit.register(shutdown)

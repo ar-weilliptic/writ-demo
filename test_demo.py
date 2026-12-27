@@ -185,10 +185,17 @@ class Live(unittest.TestCase):
                 self.fail(f"timed out: {s}")
             until(lambda s: all(a["done"] >= 2 for a in s.values()))
             a, b = self.people["a"], self.people["b"]
+            self.assertIsNone(post(url + "state", {})["pair"]["payout-agent"]["timer"])
+            post(url + "action", {"action": "mark", "agents": ["payout-agent"]})
+            time.sleep(1.5)  # the removal takes effect a known time after the click
             self.write({"a": {**a, "groups": []}, "b": {**b, "token": "revoked"}})
             s = until(lambda s: not any(x["running"] for x in s.values()))
             self.assertEqual(s["payout-agent"]["trace"][-1]["decision"], "deny")
             self.assertEqual(s["payout-agent"]["error"], "")
+            t = s["payout-agent"]["timer"]
+            self.assertTrue(1.5 <= t["refused"] < 2.5, t)
+            self.assertTrue(0 < t["last_allowed"] < t["refused"], t)
+            self.assertIsNone(s["refund-agent"]["timer"])
             self.assertTrue(s["refund-agent"]["error"])
             self.assertTrue(all(t["decision"] == "allow" for t in s["refund-agent"]["trace"]))
         finally:

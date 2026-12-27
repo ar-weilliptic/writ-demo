@@ -4,7 +4,7 @@ from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm, LlmResponse
 from google.adk.runners import InMemoryRunner
 from google.genai import types
-from agent_runtime import PACE, STEPS, active, bind, main, use_tool
+from agent_runtime import STEPS, active, bind, main, pause, use_tool
 
 
 class ScriptedModel(BaseLlm):
@@ -14,7 +14,7 @@ class ScriptedModel(BaseLlm):
     async def generate_content_async(self, llm_request, stream=False):
         results = [p.function_response.response for c in llm_request.contents for p in c.parts or [] if p.function_response]
         if results:
-            await asyncio.sleep(PACE)
+            await asyncio.to_thread(pause)
         if len(results) >= STEPS or not active(self.job) or (results and "denied" in results[-1]):
             part = types.Part(text="Finished.")
         else:

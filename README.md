@@ -32,7 +32,12 @@ Click the orange **Next** button, or press the right arrow key. Press **N** to s
 1. In the Weilliptic console, create two agents and give both access to a payments group.
 2. In Terminal, set the variables listed at the top of [live_check.py](live_check.py).
 3. Start the demo from that same window. A **Live network** tab appears once both agents connect.
-4. Click **Start both agents**, then remove both from the group in the console. Each should say "stopped by Writ".
+4. Click **Start both agents**, then remove both from the group in the console.
+5. The moment you save, click **I removed both**. If the console takes them one at a time, use the button for each agent.
+   Each agent should say "stopped by Writ" and how long that took.
+
+The time runs from your click to the refusal, so it is only as exact as your click. After the click, calls are about a second
+apart plus the time of the check itself. The screen also shows the last allowed call; the change took effect between the two.
 
 Live runs write to your organization's real record: the verdicts, plus the made-up payment details the framework
 adapters report. The screen lists what this computer saw; it does not read the network's record back.
@@ -45,7 +50,7 @@ adapters report. The screen lists what this computer saw; it does not read the n
 | 26 Dec 2026 | Same | Both removed from the group mid-run | Both stopped by Writ |
 | 26 Dec 2026 | Two real identities, LangChain and Google ADK | Both removed from the group mid-run | Both stopped by Writ |
 
-The time from removal to refusal has not been measured.
+These runs did not record the time from removal to refusal.
 
 ## Tests
 

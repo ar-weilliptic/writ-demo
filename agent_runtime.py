@@ -9,7 +9,7 @@ _identity = weil_ai.agent(identity=os.environ["WEIL_AGENT_IDENTITY"], secret_key
 PACE = float(os.environ.get("AGENT_PACE", "1.5"))
 STEPS = int(os.environ.get("AGENT_STEPS", "12"))
 LOCK = threading.Lock()
-run = {"id": 0, "running": False, "trace": [], "done": 0, "error": ""}
+run = {"id": 0, "running": False, "trace": [], "done": 0, "error": "", "fast": False}
 
 
 def bind(factory):
@@ -26,6 +26,13 @@ def use_tool(job, agent, tool, args):
             run["trace"] += [{**t, "agent": NAME, "at": time.time()} for t in r["trace"]]
             run["done"] += "result" in r
     return {"status": "done"} if "result" in r else {"status": "denied", "denied": r["denied"]}
+
+
+def pause():
+    """Wait between calls. Marking a removal shortens the gap at once, so the stop time is accurate to about a second."""
+    began = time.time()
+    while time.time() - began < (min(PACE, 1) if run["fast"] else PACE):
+        time.sleep(0.05)
 
 
 def active(job):
@@ -47,7 +54,7 @@ def main(work, framework):
 
     def start(b, _):
         with LOCK:
-            run.update(id=run["id"] + 1, running=True, trace=[], done=0, error="")
+            run.update(id=run["id"] + 1, running=True, trace=[], done=0, error="", fast=False)
             job = {"id": run["id"], "delegation": b["delegation"]}
         threading.Thread(target=body, args=(job,), daemon=True).start()
         return {"ok": True}
@@ -62,8 +69,12 @@ def main(work, framework):
             run.update(id=run["id"] + 1, running=False)
         return {"ok": True}
 
+    def mark(_b, _h):
+        run["fast"] = True
+        return {"ok": True}
+
     def state(_b, _h):
         with LOCK:
             return {"framework": framework, **{k: run[k] for k in ("running", "trace", "done", "error")}}
 
-    serve(PORT, {"/run": start, "/reset": reset, "/stop": stop, "/state": state})
+    serve(PORT, {"/run": start, "/reset": reset, "/stop": stop, "/mark": mark, "/state": state})

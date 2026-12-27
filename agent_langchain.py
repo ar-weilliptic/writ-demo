@@ -1,11 +1,11 @@
 """payout-agent: a real LangChain agent bound to a Weilliptic identity. The model is scripted, not an LLM."""
-import time, uuid
+import uuid
 import weil_ai.langchain
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import tool
-from agent_runtime import PACE, STEPS, active, bind, main, use_tool
+from agent_runtime import STEPS, active, bind, main, pause, use_tool
 
 
 class ScriptedModel(BaseChatModel):
@@ -22,7 +22,7 @@ class ScriptedModel(BaseChatModel):
     def _generate(self, messages, stop=None, run_manager=None, **_):
         results = [m for m in messages if isinstance(m, ToolMessage)]
         if results:
-            time.sleep(PACE)
+            pause()
         if len(results) >= STEPS or not active(self.job) or (results and "denied" in results[-1].content):
             reply = AIMessage("Finished.")
         else:

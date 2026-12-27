@@ -21,7 +21,7 @@ identities, because that stops them before Writ gets to decide.
 - **"Is this running on your network?"** The six scenes run on this laptop. The checks use the published SDK. On 26 December 2026,
   a LangChain agent and a Google ADK agent ran on the live network with real identities, and Writ stopped both when they were
   removed from their group.
-- **"How fast does a revocation take effect?"** Not measured yet. Say so, or time it on the Live network tab first.
+- **"How fast does a revocation take effect?"** Not measured yet. Time it on the Live network tab first; until then, say it hasn't been measured.
 - **"Is an AI deciding?"** No. The model is scripted so the demo is repeatable. The check is the same whatever makes the call.
 - **"What about a function nobody protected?"** Writ can't stop it. Scene 2 shows exactly that.
 - **"Who runs the nodes?"** Have your answer ready. This demo doesn't provide one.
