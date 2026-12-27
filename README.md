@@ -43,7 +43,9 @@ adapters report. The screen lists what this computer saw; it does not read the n
 |---|---|---|---|
 | 26 Dec 2026 | Two real identities, stand-in agent code | Checked against the live network | Both allowed |
 | 26 Dec 2026 | Same | Both removed from the group mid-run | Both stopped by Writ |
-| Not yet run | Same identities, LangChain and Google ADK | Same test | |
+| 26 Dec 2026 | Two real identities, LangChain and Google ADK | Both removed from the group mid-run | Both stopped by Writ |
+
+The time from removal to refusal has not been measured.
 
 ## Tests
 
