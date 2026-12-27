@@ -35,8 +35,17 @@ Revoking its identity will probably show "stopped before Writ", because Sentinel
 identity. The screen lists the verdicts seen on this Mac; it does not read the network's record. The other scenes stay
 in `run.py`, on the stub.
 
-`live_check.py` showed ALLOWED for two real agents on 26 December 2026. A real revocation, and `live.py` with the
-LangChain and ADK agents, have been tested only against the stub.
+### Results on the real network
+
+Reported by Anand, who ran these. The output was not saved, and the time from removal to denial was not measured.
+
+| Date | Version | Test | Result |
+|---|---|---|---|
+| 26 Dec 2026 | `e2011f0`, imitation agents | `live_check.py`, two real identities | Both ALLOWED |
+| 26 Dec 2026 | `e2011f0`, imitation agents | `live.py`, both removed from the group mid-run | Both stopped by Writ |
+| Not yet run | `framework-agents`, LangChain and Google ADK | `live.py`, same steps | |
+
+The LangChain and ADK version has completed a full 100-step run, and a revocation, against the stub only.
 
 ## Presenter script (about 8 minutes)
 
