@@ -17,10 +17,24 @@ python3.13 -m venv .venv-weil && .venv-weil/bin/pip install -r requirements.txt
 
 It opens http://127.0.0.1:8765. Ctrl-C stops everything. `.venv-weil/bin/python test_demo.py` runs the tests.
 
-## Check real agents
+## Run on your network
 
 `live_check.py` sends two real identities through the same tool server and prints ALLOWED or DENIED. No money moves,
 but the SDK publishes each verdict to your organization's real record. The environment variables are listed at the top of the file.
+
+Once both show ALLOWED, use the same variables for the on-screen version:
+
+```bash
+.venv-weil/bin/python live.py
+```
+
+It has one scene, "Live network": two agents run with your identities until you stop them, about five minutes at most.
+Revoke them in the Weilliptic console while they run. Removing an agent from the group should show "stopped by Writ".
+Revoking its identity will probably show "stopped before Writ", because Sentinel signs for agents and stops serving that
+identity. The screen lists the verdicts seen on this Mac; it does not read the network's record. The other scenes stay
+in `run.py`, on the stub.
+
+`live.py` and `live_check.py` have been tested only against the stub.
 
 ## Presenter script (about 8 minutes)
 

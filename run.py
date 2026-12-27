@@ -1,8 +1,8 @@
 """Start everything: .venv-weil/bin/python run.py   (add --port N or --no-browser if needed)"""
-import argparse, atexit, collections, hashlib, json, os, secrets, signal, socket, subprocess, sys, tempfile, threading, time, uuid, webbrowser
-from coincurve import PrivateKey
+import argparse, atexit, collections, json, os, secrets, signal, socket, subprocess, sys, tempfile, threading, time, uuid, webbrowser
 from common import digest, post, serve
 from identity import Identity
+from principals import new_principal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
@@ -14,16 +14,6 @@ GROUPS = {"payables-agent": ["payables.acme"], "settlement-agent": ["payments.ac
           "payout-agent": ["payments.acme"], "refund-agent": ["payments.acme"],
           "dana": ["payables.acme", "payments.acme"], "alice": ["marketing.acme"]}
 ORG = "acme"
-
-
-def new_principal(name):
-    """What the Weilliptic console would create: an identity, an auth key and a wallet."""
-    wallet, auth = PrivateKey(), PrivateKey()
-    address = "00000001" + hashlib.sha256(wallet.public_key.format(compressed=False)).hexdigest()
-    return {"identity": f"weil_stub_{name}", "auth_public": auth.public_key.format().hex(), "token": secrets.token_hex(16),
-            "secret": wallet.to_hex(), "public": wallet.public_key.format().hex(), "address": address}, auth.to_hex()
-
-
 PRINCIPALS, AUTH_KEYS = {}, {}
 for _n in GROUPS:
     PRINCIPALS[_n], AUTH_KEYS[_n] = new_principal(_n)

@@ -1,6 +1,6 @@
 """payout-agent: a hand-written graph of steps, in the style of LangGraph. LangGraph itself is not used."""
 import time
-from agent_runtime import PACE, active, main, use_tool
+from agent_runtime import PACE, STEPS, active, main, use_tool
 
 
 def pick(s):
@@ -23,7 +23,7 @@ GRAPH = {"pick": pick, "pay": pay, "wait": wait}
 
 
 def work(job):
-    state, at = {"job": job, "left": 12}, "pick"
+    state, at = {"job": job, "left": STEPS}, "pick"
     while at != "end":
         at = GRAPH[at](state)
 

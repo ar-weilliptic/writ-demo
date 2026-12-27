@@ -6,8 +6,9 @@ from identity import Identity
 NAME, PORT, TOOLS_URL = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 ME = Identity(os.environ["WEIL_AGENT_IDENTITY"], os.environ["WEIL_AGENT_SECRET_KEY"], os.environ["SENTINEL_HOST"])
 PACE = float(os.environ.get("AGENT_PACE", "1.5"))
+STEPS = int(os.environ.get("AGENT_STEPS", "12"))
 LOCK = threading.Lock()
-run = {"id": 0, "running": False, "trace": [], "done": 0}
+run = {"id": 0, "running": False, "trace": [], "done": 0, "error": ""}
 
 
 def use_tool(job, tool, args):
@@ -29,6 +30,10 @@ def main(work):
     def body(job):
         try:
             work(job)
+        except Exception as e:  # for example, Sentinel refused to sign for a revoked identity
+            with LOCK:
+                if active(job):
+                    run["error"] = f"{type(e).__name__}: {e}"[:200]
         finally:
             with LOCK:
                 if active(job):
@@ -36,18 +41,23 @@ def main(work):
 
     def start(b, _):
         with LOCK:
-            run.update(id=run["id"] + 1, running=True, trace=[], done=0)
+            run.update(id=run["id"] + 1, running=True, trace=[], done=0, error="")
             job = {"id": run["id"], "delegation": b["delegation"]}
         threading.Thread(target=body, args=(job,), daemon=True).start()
         return {"ok": True}
 
     def reset(_b, _h):
         with LOCK:
-            run.update(id=run["id"] + 1, running=False, trace=[], done=0)
+            run.update(id=run["id"] + 1, running=False, trace=[], done=0, error="")
+        return {"ok": True}
+
+    def stop(_b, _h):
+        with LOCK:
+            run.update(id=run["id"] + 1, running=False)
         return {"ok": True}
 
     def state(_b, _h):
         with LOCK:
-            return {k: run[k] for k in ("running", "trace", "done")}
+            return {k: run[k] for k in ("running", "trace", "done", "error")}
 
-    serve(PORT, {"/run": start, "/reset": reset, "/state": state})
+    serve(PORT, {"/run": start, "/reset": reset, "/stop": stop, "/state": state})

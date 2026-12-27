@@ -39,13 +39,13 @@ aside h2{font-size:18px;margin:0 0 10px}.row{display:flex;gap:8px;flex-wrap:wrap
 @media(max-width:1000px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}}
 @media(max-width:640px){.path,#pair,#nodes{grid-template-columns:1fr}.arrow{transform:rotate(90deg)}h1{font-size:30px}section{padding:20px}header span{display:none}}
 </style></head><body>
-<header><b>Writ</b><span>Real Weilliptic SDK. Simulated Sentinel, WeilChain nodes, company, money and agents.</span><button class="plain" id="reset">Reset demo</button></header>
+<header><b>Writ</b><span id="what">Real Weilliptic SDK. Simulated Sentinel, WeilChain nodes, company, money and agents.</span><button class="plain" id="reset">Reset demo</button></header>
 <nav id="nav" aria-label="Scenes"></nav>
 <main><section><h1 id="h"></h1><p id="sub"></p><div id="acts"></div><p id="err" role="alert"></p>
 <p id="note" role="status"></p><div class="path" id="path"></div><div id="multi" hidden><div id="pair"></div><div id="nodes"></div></div>
 <div aria-live="polite"><table><thead><tr><th>Function</th><th>Requires</th><th>Decision</th><th>Why</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div id="money"></div></section>
-<aside><h2>Decision record</h2><div class="row"><button class="plain" id="verify">Verify record</button><button class="plain" id="tamper">Edit a denial on disk</button></div>
+<aside><h2 id="logh">Decision record</h2><div class="row" id="tools"><button class="plain" id="verify">Verify record</button><button class="plain" id="tamper">Edit a denial on disk</button></div>
 <div id="chk" role="status"></div><ol id="log"></ol></aside></main>
 <script>
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -64,7 +64,8 @@ async function payRun(){const task='run-'+Math.random().toString(16).slice(2,8),
   try{for(let i=0;i<8&&g===gen;i++){const r=await call({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,250000),task});if(r.denied)break;await sleep(1500)}}
   finally{if(g===gen){running=false;draw()}}}
 const one=o=>async()=>{rows=[];await call(o)};
-const S=[
+const LIVE=document.body.dataset.live;
+let S=[
  {n:'One approval, four actions',h:'The gateway said yes once. Writ checked every step.',s:'An invoice arrives with swapped bank details. The gateway approves process_invoice. Four functions run inside it.',
   a:()=>[['Process INV-123','go',one({agent:'payables-agent',tool:'process_invoice',args:{invoice_id:'INV-123'}})]]},
  {n:'Around the gateway',h:'Go around the gateway. Writ is still there.',s:'The payables agent skips the gateway and calls the payment tool directly.',
@@ -78,19 +79,21 @@ const S=[
  {n:'Two frameworks, one authority',multi:1,h:'One revocation. Both agents stop.',s:'Two agents built in two framework styles, each with its own tools. Revoke both at once, then let one node try to erase it.',
   a:()=>{const on=st.authority?.groups['payout-agent'].includes('payments.acme'),run=Object.values(st.pair||{}).some(p=>p.running);
    return[['Start both agents','go',startPair,run],['Revoke both','stop',()=>act('revoke_pair'),!on],['Node 3 erases the revocation','stop',erase,on],['Compare nodes','',compare],['Restore both','',()=>act('restore_pair'),on]]}}];
+if(LIVE)S=[{n:'Live network',multi:1,h:'Revoke them. Both agents stop.',s:'Both agents use real Weilliptic identities. While they run, remove them from the group in your Weilliptic console.',
+  a:()=>{const run=Object.values(st.pair||{}).some(p=>p.running);return[['Start both agents','go',startPair,run],['Stop the run','',()=>act('stop_pair'),!run]]}}];
 async function startPair(){$('note').textContent='';await act('run_pair');pollPair(gen)}
 async function pollPair(g){try{do{await sleep(400);await refresh()}while(g===gen&&Object.values(st.pair).some(p=>p.running))}catch(e){fail(e)}}
 async function erase(){const r=await act('rewrite');cmp=null;$('note').textContent=`Node 3 turned entry #${r.seq} into a grant and rebuilt its chain. ${r.accepted} of ${r.asked} other nodes accepted it.`}
 async function compare(){cmp=await act('compare');const odd=cmp.nodes.filter(n=>!n.agrees);$('note').textContent=odd.length?`${cmp.agree} of 4 nodes hold the same record. ${odd.map(n=>n.node.replace('node','Node ')).join(', ')} is the odd one out.`:'All 4 nodes hold the same record.'}
 const FW={'payout-agent':'LangGraph-style stand-in','refund-agent':'AWS Strands-style stand-in'};
 function drawPair(){const P=st.pair||{};
- $('pair').innerHTML=Object.entries(FW).map(([k,f])=>{const p=P[k]||{trace:[],done:0},no=p.trace.at(-1)?.decision==='deny',what=k==='payout-agent'?'payment':'refund';
-  return node(no?'deny':p.running?'allow':'',k+' · '+f,no?`stopped by Writ after ${p.done} ${what}${p.done===1?'':'s'}`:p.trace.length?`${p.done} ${what}${p.done===1?'':'s'} made`:'waiting')}).join('');
+ $('pair').innerHTML=Object.entries(FW).map(([k,f])=>{const p=P[k]||{trace:[],done:0},no=p.trace.at(-1)?.decision==='deny',err=p.error,what=k==='payout-agent'?'payment':'refund';
+  return node(no||err?'deny':p.running?'allow':'',k+' · '+f,err?(LIVE?`stopped before Writ after ${p.done} ${what}${p.done===1?'':'s'}: Sentinel did not sign, or a service could not be reached`:'stopped: '+err):no?`stopped by Writ after ${p.done} ${what}${p.done===1?'':'s'}`:p.trace.length?`${p.done} ${what}${p.done===1?'':'s'} made`:'waiting')}).join('');
  $('nodes').innerHTML=[1,2,3,4].map(i=>{const n=cmp?.nodes[i-1];return node(!n?'':n.agrees?'allow':'deny','Simulated node '+i,!n?'not compared yet':n.agrees?'matches · '+n.head.slice(0,8):'own check passes, but differs · '+n.head.slice(0,8))}).join('');
  rows=Object.values(P).flatMap(p=>p.trace).sort((a,b)=>b.at-a.at)}
 
 function node(c,t,s){return `<div class="node ${c}"><b>${esc(t)}</b><small>${esc(s)}</small></div>`}
-function draw(){const s=S[cur];$('path').hidden=!!s.multi;$('multi').hidden=!s.multi;$('money').hidden=!!s.multi;if(s.multi)drawPair();$('h').textContent=s.h;$('sub').textContent=s.s;
+function draw(){const s=S[cur];if(LIVE){$('nodes').hidden=$('tools').hidden=$('reset').hidden=true;$('logh').textContent='Verdicts seen on this Mac';$('what').textContent=st.host?`Sentinel: ${st.host}. Rule: ${st.rule}. Simulated money and agents.`:''}$('path').hidden=!!s.multi;$('multi').hidden=!s.multi;$('money').hidden=!!s.multi;if(s.multi)drawPair();$('h').textContent=s.h;$('sub').textContent=s.s;
  $('nav').innerHTML=S.map((x,i)=>`<button data-i="${i}" aria-current="${i===cur}">${esc(x.n)}</button>`).join('');
  $('acts').innerHTML='';for(const[t,c,f,off]of s.a()){if(t==='SWITCH'){const l=document.createElement('label');l.className='sw';l.innerHTML='<input type="checkbox"> Originator checks (planned)';const i=l.firstChild;i.checked=!!st.tools?.originator_checks;i.disabled=busy;i.onchange=()=>go(()=>act('originator',{on:i.checked}));$('acts').append(l);continue}
   const b=document.createElement('button');b.textContent=t;b.className=c;b.disabled=!!off||(busy&&f!==payRun);b.onclick=()=>f===payRun?payRun().catch(fail):go(f);$('acts').append(b)}
@@ -102,7 +105,8 @@ function draw(){const s=S[cur];$('path').hidden=!!s.multi;$('multi').hidden=!s.m
   node(up===false?'deny':'','Authority',up===false?'offline':!p?'online':checked?'answered live':'never asked')].join('<div class="arrow" aria-hidden="true">→</div>');
  $('rows').innerHTML=rows.map(r=>`<tr><td><code>${esc(r.function)}</code>${r.agent?`<br>${esc(r.agent)}`:''}</td><td>${esc(r.requires)}</td><td class="v ${r.decision}">${{allow:'Allowed',deny:'Denied',ran:'Ran unchecked'}[r.decision]}</td><td>${esc(r.reason)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Nothing has run yet.</td></tr>';
  $('money').innerHTML=['operating',GOOD,BAD].map(k=>[k,st.tools?.balances[k]??0]).map(([k,v])=>`<div class="${k===BAD&&v?'hot':''}"><b>${usd(v)}</b>${esc(k==='operating'?'Operating account':k)}</div>`).join('');
- if(st.authority)$('log').innerHTML=st.authority.log.toReversed().map(e=>`<li class="${e.seq===badSeq?'bad':''}"><div class="t"><span>${esc(e.function)}</span><span class="v ${e.decision||''}">${{allow:'Allowed',deny:'Denied'}[e.decision]||{grant:'Granted',revoke:'Revoked',setting:e.reason}[e.kind]}</span></div>${e.agent?esc(e.agent)+(e.originator?', for '+esc(e.originator):''):'Setting changed'}<div class="h">#${e.seq} ${esc(e.time.slice(11,19))} ${esc(e.hash.slice(0,16))}…</div></li>`).join('')||'<li class="empty">No decisions yet.</li>';
+ if(LIVE)$('log').innerHTML=rows.map(r=>`<li><div class="t"><span>${esc(r.function)}</span><span class="v ${r.decision}">${r.decision==='allow'?'Allowed':'Denied'}</span></div>${esc(r.agent)}<div class="h">${new Date(r.at*1000).toLocaleTimeString()}</div></li>`).join('')||'<li class="empty">Nothing yet. The network record is not read here.</li>';
+ else if(st.authority)$('log').innerHTML=st.authority.log.toReversed().map(e=>`<li class="${e.seq===badSeq?'bad':''}"><div class="t"><span>${esc(e.function)}</span><span class="v ${e.decision||''}">${{allow:'Allowed',deny:'Denied'}[e.decision]||{grant:'Granted',revoke:'Revoked',setting:e.reason}[e.kind]}</span></div>${e.agent?esc(e.agent)+(e.originator?', for '+esc(e.originator):''):'Setting changed'}<div class="h">#${e.seq} ${esc(e.time.slice(11,19))} ${esc(e.hash.slice(0,16))}…</div></li>`).join('')||'<li class="empty">No decisions yet.</li>';
  $('verify').disabled=$('tamper').disabled=!up}
 const fail=e=>{$('err').textContent=e.message};
 async function refresh(){const g=gen,n=await api('state');if(g!==gen)return;if(!n.authority)n.authority=st.authority;st=n;draw()}

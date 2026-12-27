@@ -1,6 +1,9 @@
 """End-to-end tests against the real running processes: .venv-weil/bin/python test_demo.py"""
-import os, signal, socket, subprocess, sys, time, unittest, urllib.request
+import json, os, signal, socket, subprocess, sys, tempfile, time, unittest, urllib.request
 from common import post
+from principals import new_principal
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 with socket.create_server(("127.0.0.1", 0)) as _s:
     PORT = _s.getsockname()[1]
@@ -130,6 +133,71 @@ class Demo(unittest.TestCase):
         e = state()["authority"]["log"][-1]
         self.assertRegex(e["payload"], r"^[0-9a-f]{72} passed @secured check for payments\.acme & !contractors\.acme$")
         self.assertIn("@secured check for", inspect.getsource(weil_ai.mcp))
+
+
+class Live(unittest.TestCase):
+    """live.py and live_check.py, with the stub playing the remote Sentinel."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = os.path.join(self.tmp.name, "s.json")
+        with socket.create_server(("127.0.0.1", 0)) as a, socket.create_server(("127.0.0.1", 0)) as b:
+            stub, self.port = a.getsockname()[1], b.getsockname()[1]
+        pa, ka = new_principal("a")
+        pb, kb = new_principal("b")
+        self.write({"a": {**pa, "groups": ["payments.acme"]}, "b": {**pb, "groups": ["payments.acme"]}})
+        self.env = {**os.environ, "SENTINEL_HOST": f"http://127.0.0.1:{stub}", "WEIL_PAYMENTS_RULE": "payments.acme", "WEIL_ORG": "acme",
+                    "WEIL_AGENT_A_IDENTITY": pa["identity"], "WEIL_AGENT_A_SECRET_KEY": ka, "ADMIN_TOKEN": "t",
+                    "WEIL_AGENT_B_IDENTITY": pb["identity"], "WEIL_AGENT_B_SECRET_KEY": kb, "AGENT_PACE": "0.1"}
+        self.stub = subprocess.Popen([sys.executable, os.path.join(HERE, "sentinel_stub.py"), self.store, str(stub)], env=self.env)
+        for _ in range(100):
+            try: socket.create_connection(("127.0.0.1", stub), .1).close(); break
+            except OSError: time.sleep(.05)
+
+    def tearDown(self):
+        self.stub.kill(); self.stub.wait(); self.tmp.cleanup()
+
+    def write(self, principals):
+        self.people = principals
+        with open(self.store + ".new", "w") as f: json.dump({"principals": principals, "log": []}, f)
+        os.replace(self.store + ".new", self.store)
+
+    def test_live_screen_shows_group_removal_and_identity_revocation(self):
+        p = subprocess.Popen([sys.executable, os.path.join(HERE, "live.py"), "--port", str(self.port), "--no-browser"], env=self.env, stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertIn("Writ live", p.stdout.readline())
+            url = f"http://127.0.0.1:{self.port}/api/"
+            for _ in range(50):
+                try: post(url + "state", {}); break
+                except OSError: time.sleep(.1)
+            post(url + "action", {"action": "run_pair"})
+            def until(ok):
+                end = time.time() + 15
+                while time.time() < end:
+                    s = post(url + "state", {})["pair"]
+                    if ok(s): return s
+                    time.sleep(.05)
+                self.fail(f"timed out: {s}")
+            until(lambda s: all(a["done"] >= 2 for a in s.values()))
+            a, b = self.people["a"], self.people["b"]
+            self.write({"a": {**a, "groups": []}, "b": {**b, "token": "revoked"}})
+            s = until(lambda s: not any(x["running"] for x in s.values()))
+            self.assertEqual(s["payout-agent"]["trace"][-1]["decision"], "deny")
+            self.assertEqual(s["payout-agent"]["error"], "")
+            self.assertTrue(s["refund-agent"]["error"])
+            self.assertTrue(all(t["decision"] == "allow" for t in s["refund-agent"]["trace"]))
+        finally:
+            p.send_signal(signal.SIGTERM); p.wait(10); p.stdout.close()
+
+    def test_live_check(self):
+        self.people["b"]["groups"] = []
+        self.write(self.people)
+        r = subprocess.run([sys.executable, os.path.join(HERE, "live_check.py")], env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertIn("Agent A: ALLOWED", r.stdout); self.assertIn("Agent B: DENIED", r.stdout)
+
+    def test_missing_settings_are_named(self):
+        env = {k: v for k, v in self.env.items() if k != "WEIL_AGENT_B_SECRET_KEY"}
+        r = subprocess.run([sys.executable, os.path.join(HERE, "live.py")], env=env, capture_output=True, text=True, timeout=30)
+        self.assertIn("WEIL_AGENT_B_SECRET_KEY", r.stderr); self.assertNotEqual(r.returncode, 0)
 
 
 unittest.main(verbosity=2)
