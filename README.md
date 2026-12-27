@@ -50,7 +50,10 @@ adapters report. The screen lists what this computer saw; it does not read the n
 | 26 Dec 2026 | Same | Both removed from the group mid-run | Both stopped by Writ |
 | 26 Dec 2026 | Two real identities, LangChain and Google ADK | Both removed from the group mid-run | Both stopped by Writ |
 
-These runs did not record the time from removal to refusal.
+These runs did not record the time from removal to refusal. Timed live runs now save it to `live-results.csv` in this folder.
+
+On the simulated network, on one Mac, 30 revocations out of 30 were enforced on the very next call. That call was refused
+in 36 ms (median; slowest 45 ms). This shows Writ keeps no stale permission. It says nothing about delays on the live network.
 
 ## Tests
 

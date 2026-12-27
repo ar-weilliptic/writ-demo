@@ -20,6 +20,8 @@ BASE = {**{k: v for k, v in os.environ.items() if not k.startswith("WEIL_AGENT_"
 BASE.setdefault("AGENT_PACE", "3")    # slow enough to go and revoke
 BASE.setdefault("AGENT_STEPS", "200")  # once a removal is marked, calls are at most 1 second apart
 procs, URL = {}, {}
+RESULTS = os.environ.get("LIVE_RESULTS", os.path.join(HERE, "live-results.csv"))
+SAVED, SAVE = set(), threading.Lock()
 MARKS = {}  # agent -> when the presenter clicked to say it was removed
 LOG = tempfile.NamedTemporaryFile("a", prefix="writ-live-", suffix=".log")  # tracebacks from expected refusals
 
@@ -49,6 +51,7 @@ def shutdown():
 def action(b, _):
     if b["action"] == "run_pair":
         MARKS.clear()
+        SAVED.clear()
         task = "task-" + uuid.uuid4().hex[:6]
         for n in PAIR:
             post(URL[n] + "/run", {"delegation": {"task": task}})
@@ -74,10 +77,26 @@ def timer(name, agent):
     return {"refused": at.get("deny"), "last_allowed": at.get("allow"), "waiting": time.time() - MARKS[name]}
 
 
+def save(name, agent, t):
+    """Keep each measured stop, so nobody has to copy numbers off the screen."""
+    with SAVE:
+        if t and t["refused"] is not None and name in MARKS and name not in SAVED:
+            SAVED.add(name)
+            last = "" if t["last_allowed"] is None else f"{t['last_allowed']:.1f}"
+            new = not os.path.exists(RESULTS)
+            with open(RESULTS, "a") as f:
+                if new:
+                    f.write("time,sentinel,framework,refused_s_after_click,last_allowed_s_after_click\n")
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{os.environ['SENTINEL_HOST']},{agent['framework']},{t['refused']:.1f},{last}\n")
+
+
 def state(_b, _h):
     pair = {n: post(URL[n] + "/state", {}) for n in PAIR}
+    for n, a in pair.items():
+        a["timer"] = timer(n, a)
+        save(n, a, a["timer"])
     return {"host": os.environ["SENTINEL_HOST"], "rule": os.environ["WEIL_PAYMENTS_RULE"],
-            "pair": {n: {**a, "timer": timer(n, a)} for n, a in pair.items()}}
+            "pair": pair}
 
 
 atexit.register(shutdown)

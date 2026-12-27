@@ -153,7 +153,7 @@ class Live(unittest.TestCase):
         self.write({"a": {**pa, "groups": ["payments.acme"]}, "b": {**pb, "groups": ["payments.acme"]}})
         self.env = {**os.environ, "SENTINEL_HOST": f"http://127.0.0.1:{stub}", "WEIL_PAYMENTS_RULE": "payments.acme", "WEIL_ORG": "acme",
                     "WEIL_AGENT_A_IDENTITY": pa["identity"], "WEIL_AGENT_A_SECRET_KEY": ka, "ADMIN_TOKEN": "t",
-                    "WEIL_AGENT_B_IDENTITY": pb["identity"], "WEIL_AGENT_B_SECRET_KEY": kb, "AGENT_PACE": "0.1"}
+                    "WEIL_AGENT_B_IDENTITY": pb["identity"], "WEIL_AGENT_B_SECRET_KEY": kb, "AGENT_PACE": "0.1", "LIVE_RESULTS": os.path.join(self.tmp.name, "r.csv")}
         self.stub = subprocess.Popen([sys.executable, os.path.join(HERE, "sentinel_stub.py"), self.store, str(stub)], env=self.env)
         for _ in range(300):
             try: socket.create_connection(("127.0.0.1", stub), .1).close(); break
@@ -196,6 +196,10 @@ class Live(unittest.TestCase):
             self.assertTrue(1.5 <= t["refused"] < 2.5, t)
             self.assertTrue(0 < t["last_allowed"] < t["refused"], t)
             self.assertIsNone(s["refund-agent"]["timer"])
+            with open(self.env["LIVE_RESULTS"]) as f:
+                saved = f.read().splitlines()
+            self.assertEqual(len(saved), 2, saved)
+            self.assertIn(f",LangChain,{t['refused']:.1f},", saved[1])
             self.assertTrue(s["refund-agent"]["error"])
             self.assertTrue(all(t["decision"] == "allow" for t in s["refund-agent"]["trace"]))
         finally:

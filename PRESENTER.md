@@ -21,11 +21,13 @@ identities, because that stops them before Writ gets to decide.
 - **"Is this running on your network?"** The six scenes run on this laptop. The checks use the published SDK. On 26 December 2026,
   a LangChain agent and a Google ADK agent ran on the live network with real identities, and Writ stopped both when they were
   removed from their group.
-- **"How fast does a revocation take effect?"** Not measured yet. Time it on the Live network tab first; until then, say it hasn't been measured.
+- **"How fast does a revocation take effect?"** "On the next call. In our laptop test, 30 out of 30 revocations stopped the very
+  next call." On the live network both agents were stopped, but the delay hasn't been recorded. Don't quote the laptop's
+  milliseconds as live performance.
 - **"Is an AI deciding?"** No. The model is scripted so the demo is repeatable. The check is the same whatever makes the call.
 - **"What about a function nobody protected?"** Writ can't stop it. Scene 2 shows exactly that.
 - **"Who runs the nodes?"** Have your answer ready. This demo doesn't provide one.
-- **"Does the check slow things down?"** Every check is a live network call. This demo hasn't measured it.
+- **"Does the check slow things down?"** Every check is a live network call. A whole call, check included, took about 40 ms on the simulated network. Live network speed hasn't been measured.
 
 ## Don't claim
 
