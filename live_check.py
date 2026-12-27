@@ -4,7 +4,7 @@
     export WEIL_PAYMENTS_RULE="payments.<your org>"
     export WEIL_AGENT_A_IDENTITY=weil_...   WEIL_AGENT_A_SECRET_KEY=...
     export WEIL_AGENT_B_IDENTITY=weil_...   WEIL_AGENT_B_SECRET_KEY=...
-    .venv-weil/bin/python live_check.py
+    .venv-weil/bin/python live_check.py     (run ./start.command once first; it creates .venv-weil)
 
 No money moves. Each check makes the SDK publish a verdict to your organization's real record.
 Then run it again after a change:

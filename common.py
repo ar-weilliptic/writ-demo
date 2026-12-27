@@ -1,10 +1,21 @@
 """Small HTTP and hash-chain helpers shared by every process."""
-import hashlib, json, urllib.error, urllib.request
+import hashlib, json, socket, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 def canon(obj) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
+
+
+def usable_port(wanted: int) -> int:
+    """The port asked for, or any free one if something else already has it."""
+    for p in (wanted, 0):
+        try:
+            with socket.create_server(("127.0.0.1", p)) as s:
+                return s.getsockname()[1]
+        except OSError:
+            pass
+    raise OSError("no free port")
 
 
 def digest(entry) -> str:

@@ -1,6 +1,6 @@
-"""Start everything: .venv-weil/bin/python run.py   (add --port N or --no-browser if needed)"""
+"""Start everything. Normally run through ./start.command (options: --port N, --no-browser)."""
 import argparse, atexit, collections, json, os, secrets, signal, socket, subprocess, sys, tempfile, threading, time, uuid, webbrowser
-from common import digest, post, serve
+from common import digest, post, serve, usable_port
 from identity import Identity
 from principals import new_principal
 
@@ -9,6 +9,11 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=8765)
 ap.add_argument("--no-browser", action="store_true")
 opt = ap.parse_args()
+opt.port = usable_port(opt.port)
+LIVE_VARS = ["SENTINEL_HOST", "WEIL_PAYMENTS_RULE"] + [f"WEIL_AGENT_{x}_{k}" for x in "AB" for k in ("IDENTITY", "SECRET_KEY")]
+# The simulated scenes must never see the live settings: a real rule would make every simulated check fail.
+CLEAN = {k: v for k, v in os.environ.items() if k not in LIVE_VARS}
+CLEAN.setdefault("AGENT_STEPS", "30")
 
 GROUPS = {"payables-agent": ["payables.acme"], "settlement-agent": ["payments.acme"],
           "payout-agent": ["payments.acme"], "refund-agent": ["payments.acme"],
@@ -20,6 +25,7 @@ for _n in GROUPS:
 TOKEN = secrets.token_hex(16)
 DIR = tempfile.TemporaryDirectory(prefix="writ-demo-")
 STORE = os.path.join(DIR.name, "authority.json")
+LOG = open(os.path.join(DIR.name, "errors.log"), "a")  # expected refusals print long tracebacks; keep them off the terminal
 LOCK = threading.RLock()
 procs = {}
 
@@ -52,19 +58,19 @@ ARGS = {"authority": [STORE, P["authority"], *(URL[n] for n in NODES)], "tools":
 def start(name):
     if name in procs and procs[name].poll() is None:
         return
-    env = {**os.environ, "SENTINEL_HOST": URL["authority"], "WEIL_ORG": ORG, "PYTHONDONTWRITEBYTECODE": "1", "LANGSMITH_TRACING": "false"}
+    env = {**CLEAN, "SENTINEL_HOST": URL["authority"], "WEIL_ORG": ORG, "PYTHONDONTWRITEBYTECODE": "1", "LANGSMITH_TRACING": "false"}
     if name == "authority":
         env["ADMIN_TOKEN"] = TOKEN
     if name in PAIR:
         env["WEIL_AGENT_IDENTITY"], env["WEIL_AGENT_SECRET_KEY"] = PRINCIPALS[name]["identity"], AUTH_KEYS[name]  # each agent process holds only its own key
-    procs[name] = subprocess.Popen([sys.executable, os.path.join(HERE, SCRIPT[name]), *map(str, ARGS[name])], env=env)
+    procs[name] = subprocess.Popen([sys.executable, os.path.join(HERE, SCRIPT[name]), *map(str, ARGS[name])], env=env, stderr=LOG)
     for _ in range(600):  # the frameworks take a few seconds to import
         try:
             socket.create_connection(("127.0.0.1", P[name]), 0.1).close()
             return
         except OSError:
             time.sleep(0.05)
-    raise RuntimeError(f"{name} did not start")
+    sys.exit(f"{name} did not start:\n" + open(LOG.name).read()[-1500:])
 
 
 def stop(name):
@@ -195,7 +201,7 @@ def do_action(b, _):
 
 def do_state(_b, _h):
     up = procs["authority"].poll() is None
-    out = {"authority_up": up, "tools_url": URL["tools"], "tools": post(URL["tools"] + "/state", {}), "gateway": post(URL["gateway"] + "/state", {}),
+    out = {"live_url": live["url"], "authority_up": up, "tools_url": URL["tools"], "tools": post(URL["tools"] + "/state", {}), "gateway": post(URL["gateway"] + "/state", {}),
            "pair": {n: post(URL[n] + "/state", {}) for n in PAIR}}
     if up:
         try:
@@ -205,14 +211,35 @@ def do_state(_b, _h):
     return out
 
 
+live = {"url": None}
+
+
+def start_live():
+    """With all the live settings present, run live.py alongside and link to it once it is ready."""
+    port = usable_port(8766)
+    p = procs["live"] = subprocess.Popen([sys.executable, os.path.join(HERE, "live.py"), "--no-browser", "--port", str(port)],
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if p.stdout.readline().startswith("Writ live"):
+        live["url"] = f"http://127.0.0.1:{port}"
+        print(f"Live network: {live['url']}", flush=True)
+    else:
+        print("The live network scene is unavailable; the other scenes work.\n" + p.stderr.read(), flush=True)
+
+
 def shutdown():
-    for n in list(procs):
-        stop(n)
+    for n in reversed(list(procs)):
+        if n == "live":
+            procs[n].terminate()  # lets it stop its own agents
+            procs[n].wait()
+        else:
+            stop(n)
+    LOG.close()
     DIR.cleanup()
 
 
 atexit.register(shutdown)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+print("Starting...", flush=True)
 fresh_store()
 for n in SCRIPT:
     start(n)
@@ -221,6 +248,8 @@ with open(os.path.join(HERE, "index.html"), "rb") as f:
     PAGE = f.read()
 link = f"http://127.0.0.1:{opt.port}"
 print(f"Writ demo: {link}   (Ctrl-C to stop)", flush=True)
+if all(os.environ.get(v) for v in LIVE_VARS):
+    threading.Thread(target=start_live, daemon=True).start()
 if not opt.no_browser:
     threading.Timer(0.6, webbrowser.open, [link]).start()
 try:

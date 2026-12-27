@@ -4,8 +4,8 @@ Uses the same environment variables as live_check.py. Two agents run with your r
 revoke them in the Weilliptic console or CLI while they run. There is no stub and no simulated node here.
 Every check makes the SDK publish a verdict to your organization's real record. No real money moves.
 """
-import argparse, atexit, os, signal, socket, subprocess, sys, threading, time, uuid, webbrowser
-from common import post, serve
+import argparse, atexit, os, signal, socket, subprocess, sys, tempfile, threading, time, uuid, webbrowser
+from common import post, serve, usable_port
 from identity import live_settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -13,12 +13,14 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=8766)
 ap.add_argument("--no-browser", action="store_true")
 opt = ap.parse_args()
+opt.port = usable_port(opt.port)
 AGENTS = live_settings()
 PAIR = {"payout-agent": ("agent_langchain.py", "tools", AGENTS["A"]), "refund-agent": ("agent_adk.py", "tools2", AGENTS["B"])}
 BASE = {**{k: v for k, v in os.environ.items() if not k.startswith("WEIL_AGENT_")}, "PYTHONDONTWRITEBYTECODE": "1", "LANGSMITH_TRACING": "false"}
 BASE.setdefault("AGENT_PACE", "3")    # slow enough to go and revoke
 BASE.setdefault("AGENT_STEPS", "100")
 procs, URL = {}, {}
+LOG = tempfile.NamedTemporaryFile("a", prefix="writ-live-", suffix=".log")  # tracebacks from expected refusals
 
 
 def start(name, script, *args, **env):
@@ -26,14 +28,15 @@ def start(name, script, *args, **env):
         port = s.getsockname()[1]
     URL[name] = f"http://127.0.0.1:{port}"
     head = [name] if name in PAIR else []
-    procs[name] = subprocess.Popen([sys.executable, os.path.join(HERE, script), *head, str(port), *args], env={**BASE, **env})
+    procs[name] = subprocess.Popen([sys.executable, os.path.join(HERE, script), *head, str(port), *args], env={**BASE, **env}, stderr=LOG)
     end = time.time() + 90  # loading an identity talks to the network
     while time.time() < end and procs[name].poll() is None:
         try:
             return socket.create_connection(("127.0.0.1", port), 0.1).close()
         except OSError:
             time.sleep(0.05)
-    sys.exit(f"{name} could not start. The error above says why (often a wrong identity, key or SENTINEL_HOST).")
+    said = [l for l in open(LOG.name).read().splitlines() if l.strip()] or ["no answer within 90 seconds"]
+    sys.exit(f"{name} could not connect. Check its identity, its key and SENTINEL_HOST.\n{said[-1]}")
 
 
 def shutdown():

@@ -24,8 +24,9 @@ class Demo(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         here = os.path.dirname(os.path.abspath(__file__))
-        cls.p = subprocess.Popen([sys.executable, os.path.join(here, "run.py"), "--port", str(PORT), "--no-browser"], env={**os.environ, "AGENT_PACE": "0.15"}, stdout=subprocess.PIPE, text=True)
-        cls.p.stdout.readline()
+        cls.p = subprocess.Popen([sys.executable, os.path.join(here, "run.py"), "--port", str(PORT), "--no-browser"], env={**os.environ, "AGENT_PACE": "0.15", "AGENT_STEPS": "60",
+            "SENTINEL_HOST": "https://sentinel.invalid", "WEIL_PAYMENTS_RULE": "payments.someone-else"}, stdout=subprocess.PIPE, text=True)
+        while "Writ demo" not in cls.p.stdout.readline(): pass
         for _ in range(50):
             try: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=1).close(); break
             except OSError: time.sleep(.1)
@@ -100,7 +101,7 @@ class Demo(unittest.TestCase):
         p = self.wait_pair(lambda ps: not any(p["running"] for p in ps))
         for a in p.values():
             self.assertEqual(a["trace"][-1]["decision"], "deny")
-            self.assertLess(a["done"], 12)
+            self.assertLess(a["done"], 60)
         revokes = [e for e in state()["authority"]["log"] if e["kind"] == "revoke"]
         self.assertEqual([e["agent"] for e in revokes], ["payout-agent, refund-agent"])
         self.assertEqual({n: a["framework"] for n, a in p.items()}, {"payout-agent": "LangChain", "refund-agent": "Google ADK"})

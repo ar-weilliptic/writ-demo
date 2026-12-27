@@ -7,7 +7,11 @@
 button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 header{display:flex;align-items:center;gap:16px;padding:12px 28px;border-bottom:1px solid var(--line)}
 header b{font-size:19px}header span{color:var(--mute);font-size:14px;flex:1}
-#pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0 12px}#nodes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}#note{font-weight:600;margin:12px 0 0;min-height:24px}[hidden]{display:none!important}
+#pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0 12px}#nodes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}#note{font-size:25px;line-height:1.25;font-weight:700;margin:18px 0 0;min-height:62px;padding-left:14px;border-left:5px solid transparent;text-wrap:balance;max-width:36em}
+#note.good{border-color:var(--ok)}#note.bad{border-color:var(--no);color:var(--no)}#note.info{border-color:var(--navy)}
+#next{background:var(--orange);border:0;color:#fff;border-radius:6px;padding:8px 16px;font-weight:600}#next:disabled{opacity:.5}
+#say{margin:0;padding:12px 28px;background:#fff6ec;border-bottom:1px solid var(--line);font-size:17px}
+@media(prefers-reduced-motion:no-preference){.path .node,.path .arrow{animation:in .3s both}.path>:nth-child(2){animation-delay:.12s}.path>:nth-child(3){animation-delay:.24s}.path>:nth-child(4){animation-delay:.36s}.path>:nth-child(5){animation-delay:.48s}.path>:nth-child(6){animation-delay:.6s}.path>:nth-child(7){animation-delay:.72s}@keyframes in{from{opacity:0;transform:translateX(-10px)}}}[hidden]{display:none!important}
 .plain{background:none;border:1px solid var(--line);border-radius:6px;padding:6px 12px;color:var(--ink)}
 nav{display:flex;background:var(--deep);padding:0 20px;overflow-x:auto}
 nav button{background:none;border:0;border-bottom:4px solid transparent;color:#c6d3dc;padding:12px 14px 9px;white-space:nowrap}
@@ -39,7 +43,8 @@ aside h2{font-size:18px;margin:0 0 10px}.row{display:flex;gap:8px;flex-wrap:wrap
 @media(max-width:1000px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}}
 @media(max-width:640px){.path,#pair,#nodes{grid-template-columns:1fr}.arrow{transform:rotate(90deg)}h1{font-size:30px}section{padding:20px}header span{display:none}}
 </style></head><body>
-<header><b>Writ</b><span id="what">Real Weilliptic SDK. Simulated Sentinel, WeilChain nodes, company, money and AI model.</span><button class="plain" id="reset">Reset demo</button></header>
+<header><b>Writ</b><span id="what">Real Weilliptic SDK. Simulated Sentinel, WeilChain nodes, company, money and AI model.</span><button class="plain" id="reset">Reset demo</button><button id="next"></button></header>
+<p id="say" hidden></p>
 <nav id="nav" aria-label="Scenes"></nav>
 <main><section><h1 id="h"></h1><p id="sub"></p><div id="acts"></div><p id="err" role="alert"></p>
 <p id="note" role="status"></p><div class="path" id="path"></div><div id="multi" hidden><div id="pair"></div><div id="nodes"></div></div>
@@ -54,37 +59,39 @@ const usd=c=>(c/100).toLocaleString('en-US',{style:'currency',currency:'USD',max
 const api=async(p,b={})=>{const r=await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(!r.ok||j.error)throw Error(j.error||'Request failed');return j};
 const act=(action,x={})=>api('action',{action,...x});
 const pay=(to,cents)=>({source_account:'operating',destination_account:to,amount_cents:cents,currency:'USD'});
-let cur=0,rows=[],path=null,running=false,busy=false,gen=0,badSeq=0,st={},cmp=null;
+let step=0,notes=false,cur=0,rows=[],path=null,running=false,busy=false,gen=0,badSeq=0,st={},cmp=null;
 const BAD='Unknown account 7741',GOOD='Northwind Supply';
 
 async function call(o){const g=gen,direct=!!o.direct;const r=await api('call',{originator:'dana',direct:false,...o});if(g!==gen)return r;
   const last=r.trace.at(-1)||{};path={agent:o.agent,person:o.originator||'dana',direct,gateway:r.gateway,tool:o.tool.replace('_unprotected',''),last,denies:r.trace.filter(t=>t.decision==='deny').length,n:r.trace.length};
-  rows.push(...r.trace);await refresh();return r}
-async function payRun(){const task='run-'+Math.random().toString(16).slice(2,8),g=gen;running=true;rows=[];draw();
-  try{for(let i=0;i<8&&g===gen;i++){const r=await call({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,250000),task});if(r.denied)break;await sleep(1500)}}
+  rows.push(...r.trace);await refresh();if(o.then)tell(...o.then(r));return r}
+async function payRun(){const task='run-'+Math.random().toString(16).slice(2,8),g=gen;running=true;rows=[];tell('','');draw();
+  try{for(let i=0;i<30&&g===gen;i++){const r=await call({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,250000),task});if(r.denied){const n=sent()/250000;tell('good',`Stopped. ${n} payment${n===1?'':'s'} went out before the revocation, none after.`);break}await sleep(1500)}}
   finally{if(g===gen){running=false;draw()}}}
-const one=o=>async()=>{rows=[];await call(o)};
+const one=(o,then)=>async()=>{rows=[];await call({...o,then})};
+const tell=(tone,text)=>{$('note').className=tone;$('note').textContent=text};
+const sent=()=>10000000-st.tools.balances.operating;
 const LIVE=document.body.dataset.live;
 let S=[
- {n:'One approval, four actions',h:'The gateway said yes once. Writ checked every step.',s:'An invoice arrives with swapped bank details. The gateway approves process_invoice. Four functions run inside it.',
-  a:()=>[['Process INV-123','go',one({agent:'payables-agent',tool:'process_invoice',args:{invoice_id:'INV-123'}})]]},
- {n:'Around the gateway',h:'Go around the gateway. Writ is still there.',s:'The payables agent skips the gateway and calls the payment tool directly.',
-  a:()=>[['Call the unprotected tool','stop',one({agent:'payables-agent',tool:'transfer_funds_unprotected',args:pay(BAD,1840000),direct:true})],['Call the Writ-protected tool','go',one({agent:'payables-agent',tool:'transfer_funds',args:pay(BAD,1840000),direct:true})]]},
- {n:'Revoked mid-flow',h:'Pull its authority. The next payment stops.',s:'The settlement agent is working through a run of payments. Revoke it while it runs.',
+ {n:'One approval, four actions',steps:["Process INV-123"],say:"The gateway did its job. It approved one call. Inside it, someone tried to change a bank account and move $18,400.",h:'The gateway said yes once. Writ checked every step.',s:'An invoice arrives with swapped bank details. The gateway approves process_invoice. Four functions run inside it.',
+  a:()=>[['Process INV-123','go',one({agent:'payables-agent',tool:'process_invoice',args:{invoice_id:'INV-123'}},()=>sent()?['bad','Money moved.']:['good','$18,400 stayed put. One approval got in; the bank change and the payment did not.'])]]},
+ {n:'Around the gateway',steps:["Call the unprotected tool", "Call the Writ-protected tool"],say:"Same agent, same route, same payment. The first one is gone. The gateway count is still zero, because it never saw either.",h:'Go around the gateway. Writ is still there.',s:'The payables agent skips the gateway and calls the payment tool directly.',
+  a:()=>[['Call the unprotected tool','stop',one({agent:'payables-agent',tool:'transfer_funds_unprotected',args:pay(BAD,1840000),direct:true},()=>['bad','$18,400 is gone. The gateway never saw the call.'])],['Call the Writ-protected tool','go',one({agent:'payables-agent',tool:'transfer_funds',args:pay(BAD,1840000),direct:true},r=>r.denied?['good','Blocked. Same agent, same route, and this time no money moved.']:['bad','The payment went through.'])]]},
+ {n:'Revoked mid-flow',steps:["Start payment run", "Revoke the agent"],say:"No credential to hunt down. No redeploy. The next payment stopped.",h:'Pull its authority. The next payment stops.',s:'The settlement agent is working through a run of payments. Revoke it while it runs.',
   a:()=>{const on=st.authority?.groups['settlement-agent'].includes('payments.acme');return[['Start payment run','go',payRun,running],['Revoke the agent','stop',()=>act('revoke'),!on],['Restore the agent','',()=>act('restore'),on]]}},
- {n:'Wrong person, right agent',h:'Alice can’t borrow the agent’s authority.',s:'The settlement agent may move money. Alice, in marketing, may not. She asks the agent to do it for her.',
-  a:()=>[['Alice asks for a payment','go',one({agent:'settlement-agent',tool:'transfer_funds',args:pay(BAD,900000),originator:'alice'})],['Dana in payments asks','',one({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,900000)})],['SWITCH']]},
- {n:'Authority offline',h:'No answer means no.',s:'Stop the authorization service, then try to move money.',
-  a:()=>[['Stop the service','stop',()=>act('stop'),!st.authority_up],['Attempt a payment','go',one({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,900000)})],['Start the service','',()=>act('start'),st.authority_up]]},
- {n:'Two frameworks, one authority',multi:1,h:'One revocation. Both agents stop.',s:'One agent is built with LangChain, the other with Google ADK. Each has its own tools. Revoke both at once, then let one node try to erase it.',
+ {n:'Wrong person, right agent',steps:["Alice asks for a payment", "SWITCH", "Alice asks for a payment", "Dana in payments asks"],say:"The agent is allowed. Alice isn’t. Checking the person behind the agent is on our roadmap, and this is how it will behave.",h:'Alice can’t borrow the agent’s authority.',s:'The settlement agent may move money. Alice, in marketing, may not. She asks the agent to do it for her.',
+  a:()=>[['Alice asks for a payment','go',one({agent:'settlement-agent',tool:'transfer_funds',args:pay(BAD,900000),originator:'alice'},r=>r.denied?['good','Alice is refused. The agent’s authority isn’t hers to use.']:['bad','$9,000 went where Alice asked. The agent was allowed, so nothing stopped her.'])],['Dana in payments asks','',one({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,900000)},r=>r.denied?['bad','Dana was refused.']:['good','Dana’s payment goes through. Same agent, right person.'])],['SWITCH']]},
+ {n:'Authority offline',steps:["Stop the service", "Attempt a payment", "Start the service", "Attempt a payment"],say:"If we can’t get an answer, the money doesn’t move.",h:'No answer means no.',s:'Stop the authorization service, then try to move money.',
+  a:()=>[['Stop the service','stop',async()=>{rows=[];await act('stop');tell('info','The authorization service is down.')},!st.authority_up],['Attempt a payment','go',one({agent:'settlement-agent',tool:'transfer_funds',args:pay(GOOD,900000)},r=>r.denied?['good','No answer, no payment. The money stayed put.']:['info','The service answered, so the payment went through.'])],['Start the service','',async()=>{rows=[];await act('start');tell('info','The service is back up.')},st.authority_up]]},
+ {n:'Two frameworks, one authority',steps:["Start both agents", "Revoke both", "Node 3 erases the revocation", "Compare nodes"],say:"One agent on LangChain, one on Google ADK, one authority. One change stopped both. Then one node rewrites its own history. Its copy looks perfect. The others say no.",multi:1,h:'One revocation. Both agents stop.',s:'One agent is built with LangChain, the other with Google ADK. Each has its own tools. Revoke both at once, then let one node try to erase it.',
   a:()=>{const on=st.authority?.groups['payout-agent'].includes('payments.acme'),run=Object.values(st.pair||{}).some(p=>p.running);
    return[['Start both agents','go',startPair,run],['Revoke both','stop',()=>act('revoke_pair'),!on],['Node 3 erases the revocation','stop',erase,on],['Compare nodes','',compare],['Restore both','',()=>act('restore_pair'),on]]}}];
-if(LIVE)S=[{n:'Live network',multi:1,h:'Revoke them. Both agents stop.',s:'Both agents use real Weilliptic identities. While they run, remove them from the group in your Weilliptic console.',
+if(LIVE)S=[{n:'Live network',steps:['Start both agents'],say:'These identities are real, and so is the check. I am removing both agents in the Weilliptic console now.',multi:1,h:'Revoke them. Both agents stop.',s:'Both agents use real Weilliptic identities. While they run, remove them from the group in your Weilliptic console.',
   a:()=>{const run=Object.values(st.pair||{}).some(p=>p.running);return[['Start both agents','go',startPair,run],['Stop the run','',()=>act('stop_pair'),!run]]}}];
-async function startPair(){$('note').textContent='';await act('run_pair');pollPair(gen)}
-async function pollPair(g){try{do{await sleep(400);await refresh()}while(g===gen&&Object.values(st.pair).some(p=>p.running))}catch(e){fail(e)}}
-async function erase(){const r=await act('rewrite');cmp=null;$('note').textContent=`Node 3 turned entry #${r.seq} into a grant and rebuilt its chain. ${r.accepted} of ${r.asked} other nodes accepted it.`}
-async function compare(){cmp=await act('compare');const odd=cmp.nodes.filter(n=>!n.agrees);$('note').textContent=odd.length?`${cmp.agree} of 4 nodes hold the same record. ${odd.map(n=>n.node.replace('node','Node ')).join(', ')} is the odd one out.`:'All 4 nodes hold the same record.'}
+async function startPair(){tell('','');await act('run_pair');pollPair(gen)}
+async function pollPair(g){try{do{await sleep(400);await refresh()}while(g===gen&&Object.values(st.pair).some(p=>p.running));const e=Object.values(st.pair);if(g===gen&&e.every(p=>p.trace.at(-1)?.decision==='deny'))tell('good','Both agents stopped. Different frameworks, one authority.')}catch(e){fail(e)}}
+async function erase(){const r=await act('rewrite');cmp=null;tell(r.accepted?'bad':'good',`Node 3 rewrote history. ${r.accepted} of ${r.asked} other nodes accepted it.`)}
+async function compare(){cmp=await act('compare');const odd=cmp.nodes.filter(n=>!n.agrees);tell('good',odd.length?`Caught. ${odd.map(n=>n.node.replace('node','Node ')).join(', ')}’s copy looks valid on its own, but ${cmp.agree} of 4 nodes disagree with it.`:'All 4 nodes hold the same record.')}
 const FW=['payout-agent','refund-agent'];
 function drawPair(){const P=st.pair||{};
  $('pair').innerHTML=FW.map(k=>{const p=P[k]||{trace:[],done:0},f=p.framework||'',no=p.trace.at(-1)?.decision==='deny',err=p.error,what=k==='payout-agent'?'payment':'refund';
@@ -94,26 +101,34 @@ function drawPair(){const P=st.pair||{};
 
 function node(c,t,s){return `<div class="node ${c}"><b>${esc(t)}</b><small>${esc(s)}</small></div>`}
 function draw(){const s=S[cur];if(LIVE){$('nodes').hidden=$('tools').hidden=$('reset').hidden=true;$('logh').textContent='Verdicts seen on this Mac';$('what').textContent=st.host?`Sentinel: ${st.host}. Rule: ${st.rule}. Simulated money and AI model.`:''}$('path').hidden=!!s.multi;$('multi').hidden=!s.multi;$('money').hidden=!!s.multi;if(s.multi)drawPair();$('h').textContent=s.h;$('sub').textContent=s.s;
- $('nav').innerHTML=S.map((x,i)=>`<button data-i="${i}" aria-current="${i===cur}">${esc(x.n)}</button>`).join('');
- $('acts').innerHTML='';for(const[t,c,f,off]of s.a()){if(t==='SWITCH'){const l=document.createElement('label');l.className='sw';l.innerHTML='<input type="checkbox"> Originator checks (planned)';const i=l.firstChild;i.checked=!!st.tools?.originator_checks;i.disabled=busy;i.onchange=()=>go(()=>act('originator',{on:i.checked}));$('acts').append(l);continue}
-  const b=document.createElement('button');b.textContent=t;b.className=c;b.disabled=!!off||(busy&&f!==payRun);b.onclick=()=>f===payRun?payRun().catch(fail):go(f);$('acts').append(b)}
+ const put=(id,h)=>{if($(id).dataset.h!==h){$(id).dataset.h=h;$(id).innerHTML=h}};
+ $('nav').innerHTML=S.map((x,i)=>`<button data-i="${i}" aria-current="${i===cur}">${esc(x.n)}</button>`).join('')+(st.live_url?`<button data-live="${esc(st.live_url)}">Live network ↗</button>`:'');
+ $('acts').innerHTML='';for(const[t,c,f,off]of s.a()){if(t==='SWITCH'){const l=document.createElement('label');l.className='sw';l.innerHTML='<input type="checkbox"> Originator checks (planned)';const i=l.firstChild;i.checked=!!st.tools?.originator_checks;i.disabled=busy;i.onchange=()=>{if(s.steps[step]==='SWITCH')step++;rows=[];tell('info',i.checked?'Now Writ also checks who asked.':'Now Writ checks only the agent.');go(()=>act('originator',{on:i.checked}))};$('acts').append(l);continue}
+  const b=document.createElement('button');b.textContent=t;b.className=c;b.disabled=!!off||(busy&&f!==payRun);b.onclick=()=>{const j=s.steps.indexOf(t,step);if(j>=0)step=j+1;f===payRun?payRun().catch(fail):go(f)};$('acts').append(b)}
  const p=path,seen=st.gateway?.seen.length??0,up=st.authority_up,L=p?.last||{};
  const checked=p&&L.decision!=='ran',cls=!p?'':p.denies?'deny':'allow';
- $('path').innerHTML=[node('',p?p.agent:'Agent',p?'asked by '+p.person:'waiting'),
+ put('path',[node('',p?p.agent:'Agent',p?'asked by '+p.person:'waiting'),
   node(!p?'':p.direct?'skip':p.gateway,'Gateway',!p?'waiting':p.direct?`never saw it (${seen} calls seen)`:`${p.gateway==='allow'?'allowed':'denied'} ${p.tool}`),
   node(!p?'':checked?cls:'ran bad',p?.tool||'Tool',!p?'waiting':!checked?'no Writ check: it ran':p.n>1?`Writ denied ${p.denies} of ${p.n} functions`:p.denies?'Writ denied it':'Writ allowed it'),
-  node(up===false?'deny':'','Authority',up===false?'offline':!p?'online':checked?'answered live':'never asked')].join('<div class="arrow" aria-hidden="true">→</div>');
+  node(up===false?'deny':'','Authority',up===false?'offline':!p?'online':checked?'answered live':'never asked')].join('<div class="arrow" aria-hidden="true">→</div>'));
  $('rows').innerHTML=rows.map(r=>`<tr><td><code>${esc(r.function)}</code>${r.agent?`<br>${esc(r.agent)}`:''}</td><td>${esc(r.requires)}</td><td class="v ${r.decision}">${{allow:'Allowed',deny:'Denied',ran:'Ran unchecked'}[r.decision]}</td><td>${esc(r.reason)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Nothing has run yet.</td></tr>';
  $('money').innerHTML=['operating',GOOD,BAD].map(k=>[k,st.tools?.balances[k]??0]).map(([k,v])=>`<div class="${k===BAD&&v?'hot':''}"><b>${usd(v)}</b>${esc(k==='operating'?'Operating account':k)}</div>`).join('');
  if(LIVE)$('log').innerHTML=rows.map(r=>`<li><div class="t"><span>${esc(r.function)}</span><span class="v ${r.decision}">${r.decision==='allow'?'Allowed':'Denied'}</span></div>${esc(r.agent)}<div class="h">${new Date(r.at*1000).toLocaleTimeString()}</div></li>`).join('')||'<li class="empty">Nothing yet. The network record is not read here.</li>';
  else if(st.authority)$('log').innerHTML=st.authority.log.filter(e=>e.kind!=='audit'||e.event.endsWith('tool.before')).toReversed().map(e=>`<li class="${e.seq===badSeq?'bad':''}"><div class="t"><span>${esc(e.function)}</span><span class="v ${e.decision||''}">${{allow:'Allowed',deny:'Denied'}[e.decision]||{grant:'Granted',revoke:'Revoked',setting:e.reason,audit:'Reported by agent'}[e.kind]}</span></div>${e.agent?esc(e.agent)+(e.originator?', for '+esc(e.originator):''):'Setting changed'}${e.kind==='audit'?`<div class="h">${esc(JSON.stringify(e.args))}</div>`:''}<div class="h">#${e.seq} ${esc(e.time.slice(11,19))} ${esc(e.hash.slice(0,16))}…</div></li>`).join('')||'<li class="empty">No decisions yet.</li>';
- $('verify').disabled=$('tamper').disabled=!up}
+ $('verify').disabled=$('tamper').disabled=!up;
+ const n=s.steps[step],more=S[cur+1];$('next').hidden=!n&&!more;$('next').textContent=n?'Next: '+(n==='SWITCH'?'Turn on originator checks':n):more?'Next scene':'';$('next').disabled=busy||!!(n&&n!=='SWITCH'&&target(n)?.disabled);
+ $('say').hidden=!notes;$('say').textContent=s.say}
+const target=n=>[...$('acts').querySelectorAll('button')].find(b=>b.textContent===n);
+function next(){if($('next').disabled||$('next').hidden)return;const n=S[cur].steps[step];if(!n)scene(cur+1);else if(n==='SWITCH')$('acts').querySelector('input').click();else target(n).click()}
 const fail=e=>{$('err').textContent=e.message};
 async function refresh(){const g=gen,n=await api('state');if(g!==gen)return;if(!n.authority)n.authority=st.authority;st=n;draw()}
 async function go(f){if(busy)return;busy=true;$('err').textContent='';draw();try{await f();await refresh()}catch(e){fail(e)}finally{busy=false;draw()}}
-async function scene(i,kind='scene'){if(busy)return;gen++;running=false;cur=i;rows=[];path=null;cmp=null;$('note').textContent='';if(kind==='reset'){badSeq=0;$('chk').textContent=''}await go(()=>act(kind))}
-$('nav').onclick=e=>{const b=e.target.closest('button');if(b)scene(+b.dataset.i)};
+async function scene(i,kind='scene'){if(busy)return;gen++;running=false;cur=i;rows=[];path=null;cmp=null;step=0;tell('','');if(kind==='reset'){badSeq=0;$('chk').textContent=''}await go(()=>act(kind))}
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b?.dataset.live)window.open(b.dataset.live,'_blank','noopener');else if(b)scene(+b.dataset.i)};
 $('reset').onclick=()=>scene(0,'reset');
+$('next').onclick=next;
+document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||e.target.matches('input'))return;if(e.key==='ArrowRight'){e.preventDefault();next()}else if(e.key.toLowerCase()==='n'){notes=!notes;draw()}});
+if(!LIVE)(async()=>{for(let i=0;i<60&&!st.live_url;i++){await sleep(2000);await refresh().catch(()=>{})}})();
 $('verify').onclick=()=>go(async()=>{const r=await act('verify');badSeq=r.ok?0:r.seq;$('chk').textContent=r.ok?`Intact: ${r.count} entries verified.`:`Altered: entry #${r.seq} no longer matches its hash.`;$('chk').style.color=r.ok?'var(--ok)':'var(--no)';draw();document.querySelector('#log .bad')?.scrollIntoView({block:'nearest'})});
 $('tamper').onclick=()=>go(async()=>{const r=await act('tamper');$('chk').style.color='var(--ink)';$('chk').textContent=`Entry #${r.seq} changed from Denied to Allowed. Now verify.`});
 scene(0,'reset');
