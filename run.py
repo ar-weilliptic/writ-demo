@@ -29,7 +29,7 @@ ROGUE = "node3"
 PAIR = ["payout-agent", "refund-agent"]
 NODE_FILE = {n: os.path.join(DIR.name, n + ".json") for n in NODES}
 SCRIPT = {**{n: "node.py" for n in NODES}, "authority": "sentinel_stub.py", "tools": "tools.py", "tools2": "tools.py",
-          "gateway": "gateway.py", "payout-agent": "agent_graph.py", "refund-agent": "agent_loop.py"}
+          "gateway": "gateway.py", "payout-agent": "agent_langchain.py", "refund-agent": "agent_adk.py"}
 
 
 def free_ports(names):
@@ -52,13 +52,13 @@ ARGS = {"authority": [STORE, P["authority"], *(URL[n] for n in NODES)], "tools":
 def start(name):
     if name in procs and procs[name].poll() is None:
         return
-    env = {**os.environ, "SENTINEL_HOST": URL["authority"], "WEIL_ORG": ORG, "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {**os.environ, "SENTINEL_HOST": URL["authority"], "WEIL_ORG": ORG, "PYTHONDONTWRITEBYTECODE": "1", "LANGSMITH_TRACING": "false"}
     if name == "authority":
         env["ADMIN_TOKEN"] = TOKEN
     if name in PAIR:
         env["WEIL_AGENT_IDENTITY"], env["WEIL_AGENT_SECRET_KEY"] = PRINCIPALS[name]["identity"], AUTH_KEYS[name]  # each agent process holds only its own key
     procs[name] = subprocess.Popen([sys.executable, os.path.join(HERE, SCRIPT[name]), *map(str, ARGS[name])], env=env)
-    for _ in range(100):
+    for _ in range(600):  # the frameworks take a few seconds to import
         try:
             socket.create_connection(("127.0.0.1", P[name]), 0.1).close()
             return

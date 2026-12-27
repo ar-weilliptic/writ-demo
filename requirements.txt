@@ -1,1 +1,3 @@
 weil-ai==0.1.2
+langchain==1.7.1
+google-adk==2.17.1

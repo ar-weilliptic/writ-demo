@@ -1,5 +1,6 @@
 """Local stub of a Weilliptic Sentinel, so the real SDK can run without an account.
 
+Beyond the checks, it stores the audit entries the LangChain and ADK adapters send. It does not verify their signatures.
 It answers the five HTTP calls weil-ai 0.1.2 makes: fetch an agent wallet (two calls), sign a
 payload, resolve an applet name, and execute an applet method (key_has_purpose, publish).
 The wire format was read from the SDK source, not from a real Sentinel.
@@ -73,7 +74,7 @@ def agent_wallet(b, _):
     if not PublicKey(bytes.fromhex(p["auth_public"])).verify(der, message):
         raise PermissionError("bad challenge signature")
     return {"type": "wallet", "xprv": p["token"], "external_accounts": [], "derived_accounts": [
-        {"index": 0, "account_address": p["address"], "public_key": p["public"]}]}
+        {"index": 0, "account_address": p["address"], "public_key": p["public"], "active_org": 0, "orgs": [{"org": ORG, "subgroup": ""}]}]}
 
 
 def sign_payload(b, _):
@@ -87,7 +88,7 @@ APPLETS = {}  # contract id -> (service, organization)
 
 def applet_address(b, _):
     service, _, org = b["svc_name"].partition("::")
-    if service not in ("identity", "publisher") or org != ORG:
+    if (service, org) not in (("identity", ORG), ("publisher", ORG), ("auditor", "weil")):
         return {"Err": f"{b['svc_name']} not found"}
     raw = (1).to_bytes(4, "big") + hashlib.sha256(b["svc_name"].encode()).digest()
     cid = base64.b32encode(raw).decode().lower().rstrip("=")
@@ -107,10 +108,20 @@ def key_has_purpose(s, org, a):
 
 def publish(s, a):
     """All the SDK sends is one sentence: wallet, verdict and rule. No function, arguments or originator."""
+    if a["topic"] != "security":  # the adapters also publish run traces; the stub accepts and ignores them
+        return
     address, verdict, rest = a["payload"].split(" ", 2)
     name = next((n for n, p in s["principals"].items() if p["address"] == address), address[:12])
     append(s, kind="decision", decision="allow" if verdict == "passed" else "deny", agent=name,
            function=rest.removeprefix("@secured check for "), payload=a["payload"])
+
+
+def audit(s, a):
+    """What the framework adapters report about themselves: event, agent, tool, arguments, response."""
+    log = json.loads(a["log"])
+    name = next((n for n, p in s["principals"].items() if p["address"] == log.get("wallet")), "unknown")
+    append(s, kind="audit", agent=name, function=log.get("tool") or log["event"], event=log["event"], payload=a["log"],
+           args=log.get("args"))
 
 
 def execute(raw, headers):
@@ -125,6 +136,8 @@ def execute(raw, headers):
             out = key_has_purpose(s, org, args)
         elif (service, txn["contract_method"]) == ("publisher", "publish"):
             out = publish(s, args)
+        elif (service, txn["contract_method"]) == ("auditor", "audit"):
+            out = audit(s, args)
         else:
             raise ValueError("unknown method")
     return {"status": "Finalized", "txn_result": json.dumps({"Ok": json.dumps(out)})}

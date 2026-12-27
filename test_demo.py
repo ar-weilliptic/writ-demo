@@ -103,6 +103,11 @@ class Demo(unittest.TestCase):
             self.assertLess(a["done"], 12)
         revokes = [e for e in state()["authority"]["log"] if e["kind"] == "revoke"]
         self.assertEqual([e["agent"] for e in revokes], ["payout-agent, refund-agent"])
+        self.assertEqual({n: a["framework"] for n, a in p.items()}, {"payout-agent": "LangChain", "refund-agent": "Google ADK"})
+        audits = [e for e in state()["authority"]["log"] if e["kind"] == "audit" and e["event"].endswith("tool.before")]
+        self.assertEqual({(e["agent"], e["event"], e["function"]) for e in audits},
+                         {("payout-agent", "langchain.tool.before", "transfer_funds"), ("refund-agent", "adk.tool.before", "issue_refund")})
+        self.assertTrue(all(e["args"]["amount_cents"] for e in audits))
 
     def test_one_node_cannot_rewrite(self):
         self.assertEqual(act("compare")["agree"], 4)
@@ -149,7 +154,7 @@ class Live(unittest.TestCase):
                     "WEIL_AGENT_A_IDENTITY": pa["identity"], "WEIL_AGENT_A_SECRET_KEY": ka, "ADMIN_TOKEN": "t",
                     "WEIL_AGENT_B_IDENTITY": pb["identity"], "WEIL_AGENT_B_SECRET_KEY": kb, "AGENT_PACE": "0.1"}
         self.stub = subprocess.Popen([sys.executable, os.path.join(HERE, "sentinel_stub.py"), self.store, str(stub)], env=self.env)
-        for _ in range(100):
+        for _ in range(300):
             try: socket.create_connection(("127.0.0.1", stub), .1).close(); break
             except OSError: time.sleep(.05)
 

@@ -14,8 +14,8 @@ ap.add_argument("--port", type=int, default=8766)
 ap.add_argument("--no-browser", action="store_true")
 opt = ap.parse_args()
 AGENTS = live_settings()
-PAIR = {"payout-agent": ("agent_graph.py", "tools", AGENTS["A"]), "refund-agent": ("agent_loop.py", "tools2", AGENTS["B"])}
-BASE = {**{k: v for k, v in os.environ.items() if not k.startswith("WEIL_AGENT_")}, "PYTHONDONTWRITEBYTECODE": "1"}
+PAIR = {"payout-agent": ("agent_langchain.py", "tools", AGENTS["A"]), "refund-agent": ("agent_adk.py", "tools2", AGENTS["B"])}
+BASE = {**{k: v for k, v in os.environ.items() if not k.startswith("WEIL_AGENT_")}, "PYTHONDONTWRITEBYTECODE": "1", "LANGSMITH_TRACING": "false"}
 BASE.setdefault("AGENT_PACE", "3")    # slow enough to go and revoke
 BASE.setdefault("AGENT_STEPS", "100")
 procs, URL = {}, {}

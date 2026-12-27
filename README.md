@@ -28,13 +28,15 @@ Once both show ALLOWED, use the same variables for the on-screen version:
 .venv-weil/bin/python live.py
 ```
 
-It has one scene, "Live network": two agents run with your identities until you stop them, about five minutes at most.
+Besides verdicts, the LangChain and ADK adapters write audit entries and run traces to your organization's real record,
+including the made-up payment details. It has one scene, "Live network": two agents run with your identities until you stop them, about five minutes at most.
 Revoke them in the Weilliptic console while they run. Removing an agent from the group should show "stopped by Writ".
 Revoking its identity will probably show "stopped before Writ", because Sentinel signs for agents and stops serving that
 identity. The screen lists the verdicts seen on this Mac; it does not read the network's record. The other scenes stay
 in `run.py`, on the stub.
 
-`live.py` and `live_check.py` have been tested only against the stub.
+`live_check.py` showed ALLOWED for two real agents on 26 December 2026. A real revocation, and `live.py` with the
+LangChain and ADK agents, have been tested only against the stub.
 
 ## Presenter script (about 8 minutes)
 
@@ -45,7 +47,7 @@ in `run.py`, on the stub.
 | Revoked mid-flow | Start payment run, wait for two, Revoke the agent | "No credential to hunt down. No redeploy. The next payment stopped." |
 | Wrong person, right agent | Alice asks, turn on originator checks, Alice asks again, Dana asks | "The agent is allowed. Alice isn't. Checking the person behind the agent is on our roadmap, and this is how it will behave." |
 | Authority offline | Stop the service, Attempt a payment, Start, Attempt again | "If we can't get an answer, the money doesn't move." |
-| Two frameworks, one authority | Start both agents, wait for two rounds, Revoke both. Then Node 3 erases the revocation, Compare nodes, Start both agents | "Two agents, two framework styles, one authority. One change stopped both. Now one node rewrites its own history. Its copy looks perfect. The other three say no, and the agents are still stopped." |
+| Two frameworks, one authority | Start both agents, wait for two rounds, Revoke both. Then Node 3 erases the revocation, Compare nodes, Start both agents | "One agent on LangChain, one on Google ADK, one authority. One change stopped both. Now one node rewrites its own history. Its copy looks perfect. The other three say no, and the agents are still stopped." |
 | Close, in the record panel | Edit a denial on disk, Verify record | "I just rewrote history on disk. The record caught it." |
 
 ## What is real and what is simulated
@@ -58,7 +60,9 @@ in `run.py`, on the stub.
 | Originator checks | Ours, built by running the real group check a second time for the person |
 | Sentinel, identity and publisher applets | `sentinel_stub.py`. Wire format read from the SDK source, never compared with a real Sentinel |
 | WeilChain nodes | `node.py`. A simple 3-of-4 vote on one laptop, led by the stub |
-| Company, money, agents | Simulated. No LLM. LangGraph and AWS Strands are not installed; the agents copy their styles |
+| The two agents in the last scene, and in `live.py` | Real LangChain 1.7.1 and Google ADK 2.17.1 agents, bound to Weilliptic identities with `weil_ai.agent` |
+| Their model | Scripted, not an LLM. It asks for one payment or refund per turn until it is refused |
+| The other agents, company, money | Simulated |
 
 In "Authority offline", the payment is signed just before the service stops. Sentinel signs for agents, so an agent
 cannot sign anything new during an outage.
@@ -68,7 +72,9 @@ cannot sign anything new during an outage.
 Each was reproduced by running the SDK against a local stub.
 
 - **A call can be allowed with no record.** Publishing the verdict is best effort; if it fails, the call still runs.
-- **The record is thin.** It holds the wallet, the verdict and the rule, not the function, arguments, originator or task.
+- **The verdict record is thin.** It holds the wallet, the verdict and the rule, not the function, arguments, originator or task.
+- **The LangChain and ADK adapters fill part of the gap.** They write separate audit entries with the tool name, arguments
+  and response. Those are the agent's own report, not Writ's, and a failed write is ignored. They appear on screen as "Reported by agent".
 - **Organization-wide access skips `!` rules.** An agent with org-level access passes `payments.acme & !contractors.acme` even if it is a contractor.
 - **A hung Sentinel blocks for about 2 minutes** before the call is refused. A stopped one is refused at once.
 - **A signed request can be replayed** for up to 5 minutes. The paper lists replay protection as Planned.
@@ -77,7 +83,8 @@ Each was reproduced by running the SDK against a local stub.
 ## Do not claim from this demo
 
 - That it runs on WeilChain, or that the nodes have independent operators.
-- That it is a tested LangGraph or Strands integration.
+- That an AI model is making the decisions. The model is scripted.
+- That AWS Strands was tested.
 - That one command revokes several agents. The public CLI docs show `revoke_agent_identity` for one identity at a time.
 - That originator checks or `@secured_policy` ship today.
 - That undecorated functions are safe. Scene 2 shows the opposite.
